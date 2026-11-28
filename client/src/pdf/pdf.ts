@@ -585,38 +585,50 @@ export async function buildPdf(
     doc.text('Unterschrift Kundin/Kunde', 45 + PAD, lineBaseline(264, 8), { baseline: 'alphabetic' });
     doc.text('Unterschrift/Stempel ADFC', 120 + PAD, lineBaseline(264, 8), { baseline: 'alphabetic' });
 
-    // fee block at (122,181), frame drawn separately at (122,180) — the lines
-    // mirror the page price bar: fee + member status, coding method per item,
+    // Right-column block, top→bottom on the ADFC copy: carbon warning, then
+    // the ID/proof-of-ownership check box, then the fee frame ('Gebühr:'), then
+    // the payment box. All frames share the same vertical gap (BOX_GAP) and the
+    // same top/bottom padding (BOX_PAD_V) — frame heights are content + 2·pad.
+    // The customer sheet carries no check boxes, so its fee frame keeps the
+    // classic top position — the ADFC copy shifts it down by the ID box height.
+    const adfcCopy = copyText !== CUSTOMER_COPY_LABEL;
+    const blockTop = 180;
+    const BOX_GAP = 3; // vertical gap between the block's frames (mm)
+    const BOX_PAD_V = 2; // top/bottom padding inside each frame (mm)
+    const lh12 = lineHeightMm(12);
+    const idRows = adfcCopy ? (config.zeigeEigentumsnachweis ? 2 : 1) : 0;
+    const idCheckHeight = idRows > 0 ? (idRows - 1) * 8 + lh12 + 2 * BOX_PAD_V : 0;
+    const feeTop = blockTop + (idCheckHeight > 0 ? idCheckHeight + BOX_GAP : 0);
+
+    // fee block, frame drawn separately at (122, feeTop) — the lines mirror
+    // the page price bar: fee + member status, coding method per item,
     // extra-label price, VAT
     const feeLines = pdfFeeLines(config, values);
     setFont(12, 'normal');
     // long method lines (e.g. Fahrrad (2 Sicherheitsetiketten) + Akku (…))
     // wrap at the frame width — the frame height below grows with the wrapped
-    // line count, and the boxes underneath follow it
+    // line count, and the payment box underneath follows it
     const feeWidth = RIGHT_X - 122 - 2 * PAD;
     const drawnLines = feeLines.flatMap((line) => doc.splitTextToSize(line, feeWidth));
-    const feeHeight = drawnLines.length * lineHeightMm(12);
-    const frameHeight = Math.max(12, feeHeight + 1);
-    // unwrapped blocks keep the text start at y=181; a wrapped block is
-    // vertically centered in the frame so the margin above 'Gebühr:' matches
-    // the margin below the last line
-    let fy = drawnLines.length > feeLines.length ? 180 + (frameHeight - feeHeight) / 2 : 181;
+    const feeHeight = drawnLines.length * lh12;
+    const frameHeight = feeHeight + 2 * BOX_PAD_V;
+    let fy = feeTop + BOX_PAD_V;
     for (const line of drawnLines) {
       doc.text(line, 122 + PAD, lineBaseline(fy, 12), { baseline: 'alphabetic' });
-      fy += lineHeightMm(12);
+      fy += lh12;
     }
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.2);
-    doc.rect(122, 180, RIGHT_X - 122, frameHeight);
+    doc.rect(122, feeTop, RIGHT_X - 122, frameHeight);
 
-    // carbon warning directly above the fee frame — ADFC copy only, like the
-    // ADFC check boxes below (the customer sheet stays free of it). Red is the
-    // page warning red (#b3261e); the block grows upwards from the frame top.
-    if (copyText !== CUSTOMER_COPY_LABEL && carbonWarning) {
+    // carbon warning at the very top of the block — ADFC copy only, like the
+    // ADFC check boxes (the customer sheet stays free of it). Red is the
+    // page warning red (#b3261e); the block grows upwards from the block top.
+    if (adfcCopy && carbonWarning) {
       setFont(10, 'bold');
       const warningLines = wrapLines(doc, carbonWarning, feeWidth);
       const warningLh = lineHeightMm(10);
-      let wy = 180 - 2 - warningLines.length * warningLh;
+      let wy = blockTop - BOX_GAP - warningLines.length * warningLh;
       doc.setTextColor(179, 38, 30);
       for (const line of warningLines) {
         doc.text(line, 122 + PAD, lineBaseline(wy, 10), { baseline: 'alphabetic' });
@@ -625,49 +637,52 @@ export async function buildPdf(
       doc.setTextColor(0, 0, 0);
     }
 
-    // ADFC check boxes (payment received, ID + proof-of-ownership checked) —
-    // only the ADFC copy carries them; the customer sheet stays blank there
-    if (copyText !== CUSTOMER_COPY_LABEL) {
-      // payment box (prices AND (bar OR card)) — 205 unless the fee frame grew
-      const paymentTop = Math.max(205, 180 + frameHeight + 2);
-      let idCheckPos = paymentTop;
-      if (config.zeigePreise && (config.zeigeBarzahlung || config.zeigeKartenzahlung)) {
-        const both = config.zeigeBarzahlung && config.zeigeKartenzahlung;
-        const paymentHeight = both ? 18 : 12;
-        doc.rect(122, paymentTop, RIGHT_X - 122, paymentHeight);
-        setFont(12, 'normal');
-        doc.text('Betrag erhalten durch', 122 + PAD, lineBaseline(paymentTop + 0.5, 12), {
-          baseline: 'alphabetic',
-        });
-        let zahlartY = paymentTop + 8.8;
-        if (config.zeigeBarzahlung) {
-          doc.circle(126, zahlartY, 2);
-          doc.text('Barzahlung', 129 + PAD, lineBaseline(zahlartY - 2.8, 12), {
-            baseline: 'alphabetic',
-          });
-          zahlartY = paymentTop + 13.8;
-        }
-        if (config.zeigeKartenzahlung) {
-          doc.circle(126, zahlartY, 2);
-          doc.text('Kartenzahlung', 129 + PAD, lineBaseline(zahlartY - 2.8, 12), {
-            baseline: 'alphabetic',
-          });
-        }
-        idCheckPos = paymentTop + paymentHeight + 3;
-      }
-      // ID check + proof-of-ownership check share one 16 mm frame — the rows sit
-      // where the two separate 8 mm boxes were, without the dividing line
-      const idCheckHeight = config.zeigeEigentumsnachweis ? 16 : 8;
+    // ADFC check boxes — only the ADFC copy carries them; the customer sheet
+    // stays blank. Top→bottom: ID + proof-of-ownership check (above the fee
+    // frame), then 'Betrag erhalten durch' (below the fee frame).
+    if (adfcCopy) {
+      setFont(12, 'normal');
+      // ID check + proof-of-ownership check share one frame at the very top of
+      // the block; rows at 8 mm pitch after the top padding, circle per row
+      const idCheckPos = blockTop;
       doc.rect(122, idCheckPos, RIGHT_X - 122, idCheckHeight);
-      doc.text('Ausweis überprüft', 129 + PAD, lineBaseline(idCheckPos + 1, 12), {
+      const row1 = idCheckPos + BOX_PAD_V;
+      doc.text('Ausweis überprüft', 129 + PAD, lineBaseline(row1, 12), {
         baseline: 'alphabetic',
       });
-      doc.circle(126, idCheckPos + 3.8, 2);
+      doc.circle(126, row1 + 2.8, 2);
       if (config.zeigeEigentumsnachweis) {
-        doc.text('Eigentumsnachweis überprüft', 129 + PAD, lineBaseline(idCheckPos + 9, 12), {
+        const row2 = row1 + 8;
+        doc.text('Eigentumsnachweis überprüft', 129 + PAD, lineBaseline(row2, 12), {
           baseline: 'alphabetic',
         });
-        doc.circle(126, idCheckPos + 11.8, 2);
+        doc.circle(126, row2 + 2.8, 2);
+      }
+      // payment box (prices AND (bar OR card)) — directly below the fee frame;
+      // title row plus one row per payment method after the top padding
+      if (config.zeigePreise && (config.zeigeBarzahlung || config.zeigeKartenzahlung)) {
+        const paymentTop = feeTop + frameHeight + BOX_GAP;
+        const methodRows = (config.zeigeBarzahlung ? 1 : 0) + (config.zeigeKartenzahlung ? 1 : 0);
+        const paymentHeight = 5.5 + (methodRows - 1) * 5 + lh12 + 2 * BOX_PAD_V;
+        doc.rect(122, paymentTop, RIGHT_X - 122, paymentHeight);
+        const titleRow = paymentTop + BOX_PAD_V;
+        doc.text('Betrag erhalten durch', 122 + PAD, lineBaseline(titleRow, 12), {
+          baseline: 'alphabetic',
+        });
+        let mRow = titleRow + 5.5;
+        if (config.zeigeBarzahlung) {
+          doc.circle(126, mRow + 2.8, 2);
+          doc.text('Barzahlung', 129 + PAD, lineBaseline(mRow, 12), {
+            baseline: 'alphabetic',
+          });
+          mRow += 5;
+        }
+        if (config.zeigeKartenzahlung) {
+          doc.circle(126, mRow + 2.8, 2);
+          doc.text('Kartenzahlung', 129 + PAD, lineBaseline(mRow, 12), {
+            baseline: 'alphabetic',
+          });
+        }
       }
     }
 
