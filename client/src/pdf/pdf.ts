@@ -464,13 +464,15 @@ export async function buildPdf(
       doc.rect(85, 10, 51, 51);
     }
 
-    // Logo-Block (Bild + Logotext als Einheit) skaliert auf LOGO_SCALE, Ursprung (140,10):
+    // Logo-Block (Bild + Logotext als Einheit) skaliert auf LOGO_SCALE, in der rechten
+    // Spalte zentriert (Barcode-Spalte x 140.5..205.5, Breite 65 → Block-X ≈ 145.2):
     // Bild 58.588×22, Textzelle 35×8 mit Offset (23,13) relativ zum Bild — wie im
     // Originallayout, nur kleiner, damit darunter der Umlaut-Hinweis Platz hat
-    doc.addImage(logoDataUrl, 'PNG', 140, 10, 58.588 * LOGO_SCALE, 22 * LOGO_SCALE);
+    const logoX = 140.5 + (65 - 58.588 * LOGO_SCALE) / 2;
+    doc.addImage(logoDataUrl, 'PNG', logoX, 10, 58.588 * LOGO_SCALE, 22 * LOGO_SCALE);
     setFont(optimalLogoFontSize, 'normal');
     doc.setTextColor(15, 75, 124);
-    const logoTextX = 140 + 23 * LOGO_SCALE;
+    const logoTextX = logoX + 23 * LOGO_SCALE;
     const logoTextY = 10 + 13 * LOGO_SCALE;
     const logoTextW = 35 * LOGO_SCALE;
     const logoTextH = 8 * LOGO_SCALE;
