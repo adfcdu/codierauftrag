@@ -406,13 +406,13 @@ export async function buildPdf(
     // Nur auf der ADFC-Ausfertigung (bei PDF_NUR_EINE_SEITE ist die eine Seite
     // copyText='' und ebenfalls die ADFC-Seite — Konvention wie bei den ADFC-
     // Checkboxen: alles außer der Kunden-Ausfertigung): Warnung knapp über dem
-    // 1D-Barcode (y=42), klein und umgebrochen in der rechten Spalte
+    // 1D-Barcode (y=40), klein und umgebrochen in der rechten Spalte
     if (copyText !== CUSTOMER_COPY_LABEL && displayedEin !== barcodeLabel) {
       // gleiche Warn-Rot wie die Seite (#b3261e) — satter als RGB-Rot
       doc.setTextColor(179, 38, 30);
       justifiedText(
         140,
-        35,
+        33,
         'Umlaute/Akzente nicht im Barcode enthalten - Code manuell am Codiergerät eingeben!',
         7,
         65,
@@ -480,19 +480,18 @@ export async function buildPdf(
     });
     doc.setTextColor(0, 0, 0);
 
-    // 1D barcode at (140.5,42), cell 65×19: the oversampled PNG scales into the
-    // cell; the bars band ends flush with the QR frame bottom (y=61) and the
-    // cell is horizontally centered between the QR frame right edge (x=136)
-    // and the page edge (x=210) → 4.5 mm margin on each side.
+    // 1D barcode at (140.5,40), cell 65×19: the oversampled PNG scales into the
+    // cell; the cell is horizontally centered between the QR frame right edge
+    // (x=136) and the page edge (x=210) → 4.5 mm margin on each side.
     // bwip-js renders the bars only; the label is drawn by jsPDF in the PDF's
     // own font (helvetica 8) — bwip-js cannot use it: its text engine knows the
     // built-in OCR fonts or a TTF registered via loadFont, while jsPDF's
     // helvetica is a base-14 PDF font with no font file.
     const barcodeDataUrl = render1DBarcode(config, barcodeContent, overrides.barcodeDeps);
-    doc.addImage(barcodeDataUrl, 'PNG', 140.5, 42, 65, BARCODE_BAR_H);
+    doc.addImage(barcodeDataUrl, 'PNG', 140.5, 40, 65, BARCODE_BAR_H);
     // label: helvetica 8, justified across the 65 mm cell — exakt der Barcode-Inhalt
     // (AO bei ASCII-Fold, ÄÖ bei FNC4). Eigenes Label, weil bwip-js nur Balken malt.
-    // Zeilen-Top y=58: 0.5 mm Abstand unter dem Balkenband (endet y=57.5)
+    // Zeilen-Top y=58: 2.5 mm Abstand unter dem Balkenband (endet jetzt y=55.5)
     setFont(BARCODE_LABEL_SIZE);
     const labelChars = [...barcodeContent];
     const charWidths = labelChars.map((ch) => doc.getTextWidth(ch));
