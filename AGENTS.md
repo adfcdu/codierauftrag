@@ -54,6 +54,48 @@ All checks above must pass before you consider work done. Note:
   (e.g. a brand-new config or note file), make a one-time copy in the
   scratchpad before touching it — git cannot restore it.
 
+## Releases (version bump → tag → German release notes)
+
+The README's "Deployment" section explains the tag mechanics; this is what an
+agent has to do around them.
+
+- **Fetch first.** Start release work with
+  `git fetch --all --tags --prune` and then
+  `git rev-list --left-right --count main...origin/main`. A stale
+  `origin/main` is exactly how an agent ends up writing notes for the tag
+  that already shipped instead of the changes queued for the next one.
+- **Bump `package.json` and `package-lock.json` in one commit.** The version
+  lives in three places: `package.json` → `version`, `package-lock.json` →
+  `version` and → `packages[""].version`. npm does not validate the lock's
+  copy (it resolves from the dependency specs), but leaving it behind is why
+  the lock at tags `v1.0.6` and `v1.0.7` still named the *previous* release —
+  it only caught up later through Dependabot installs.
+- **Know where the version is read.** `vite.config.ts` and
+  `vitest.config.ts` use `pkg.version` as the `__APP_VERSION__` fallback (dev
+  builds, tests); release images take the version from the git tag via
+  `APP_VERSION` in `.github/workflows/ci.yml`. The bump is therefore about
+  tag/package consistency, not about the PDF footer of a shipped image.
+- **Order of operations:** bump commit → `npm run lint` + `npm test` → push
+  `main` → `git tag vX.Y.Z && git push origin vX.Y.Z`. The tag triggers the
+  release job (GHCR image tagged `vX.Y.Z` and `latest`), so the compare link
+  in the notes only resolves after the tag exists. Pushing, tagging and
+  creating the GitHub release are the user's calls — only do them when asked;
+  preparing the local bump commit is fine.
+- **Release notes are German** and follow the shape of earlier releases (read
+  one from the releases page before writing): one intro sentence, then `###`
+  sections such as *Neue Funktionen*, *Behoben*, *Layout / Texte (PDF)*,
+  *Sonstiges*, *Hinweis für den Betrieb*. Each bullet is a bold keyword, the
+  explanation, then the commit link:
+  `([<short-sha>](https://github.com/adfcdu/codierauftrag/commit/<full-sha>))`
+  — full SHA in the URL, short SHA as link text. List content commits, not the
+  Dependabot merge commits, grouped by theme and with several links in one
+  bullet where they belong together.
+- **Reading what shipped:** `gh` is not installed here and `api.github.com` is
+  not reachable through the web tool, but
+  `https://github.com/adfcdu/codierauftrag/releases` and
+  `.../releases/tag/vX.Y.Z` are readable — use them to copy the previous
+  notes' structure instead of inventing one.
+
 ## Architecture in one minute
 
 - Vanilla TypeScript everywhere; **no UI framework** on the client
