@@ -4,7 +4,7 @@
  */
 
 import { einParts, isEinValid } from '../ein.js';
-import { anyValidationErrors, extraEtikettNoteText, fieldAvailability, priceLineText } from '../values.js';
+import { anyValidationErrors, extraEtikettNoteText, fieldAvailability, isTrailer, priceLineText } from '../values.js';
 import type { FormValues, StreetcodeState } from '../values.js';
 import { setComboEnabled, syncComboArrows } from './combobox.js';
 import type { BuiltPage } from './page.js';
@@ -61,6 +61,11 @@ export function setBusy(doc: Document, fieldId: 'ort' | 'strasse', busy: boolean
  *  die per Konfiguration fehlen (ZEIGE_AKKU/ZEIGE_CARBONRAHMEN = false). */
 export function syncBikeFields(doc: Document): void {
   const typ = (doc.getElementById('typ') as HTMLInputElement | null)?.value ?? '';
+  // Anhänger-Toggle spiegelt das Radtyp-Feld: checked genau dann, wenn
+  // isTrailer(typ) — deckt den Toggle selbst (resolve.ts) genauso ab wie
+  // QR-Prefill oder manuell getipptes „Anhänger“ im Radtyp-Feld.
+  const anhaenger = doc.getElementById('anhaenger') as HTMLInputElement | null;
+  if (anhaenger) anhaenger.checked = isTrailer(typ);
   const ebike = doc.getElementById('ebike') as HTMLInputElement | null;
   const allowed = fieldAvailability(typ, ebike?.checked ?? false);
   setToggleEnabled(doc, 'carbonRahmen', allowed.carbonRahmen);

@@ -533,10 +533,14 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
     rowStart(textField(doc, { id: 'marke', label: 'Marke', maxlength: MAX_LENGTHS['marke']! })),
     textField(doc, { id: 'modell', label: 'Modell', maxlength: MAX_LENGTHS['modell']! }),
     textField(doc, { id: 'farbe', label: 'Farbe', maxlength: MAX_LENGTHS['farbe']! }),
-    // Zeile: Radtyp | Radart (füllt die Zeile nach einer vollen Zeile von selbst)
+    // Zeile: Radtyp | Anhänger-Toggle | Radart. Der Toggle schreibt
+    // „Anhänger“ ins Radtyp-Feld (resolve.ts) — values.typ bleibt die
+    // einzige Quelle, alle Folgen hängen unverändert an isTrailer(typ).
     textField(doc, { id: 'typ', label: 'Radtyp (bzw. Anhänger)', maxlength: MAX_LENGTHS['typ']!, list: 'dl-typ' }),
+    checkboxField(doc, 'anhaenger', 'Anhänger'),
     textField(doc, { id: 'art', label: 'Radart', maxlength: MAX_LENGTHS['art']!, list: 'dl-art' }),
-    // Eigene Zeile: Schaltung | Anzahl Gänge (row-start: Radtyp-Zeile hat nur 2 Felder)
+    // Eigene Zeile: Schaltung | Anzahl Gänge (row-start als explizite
+    // Zeilengrenze, die Radtyp-Zeile ist mit dem Toggle jetzt voll)
     rowStart(textField(doc, { id: 'schaltung', label: 'Schaltung', maxlength: MAX_LENGTHS['schaltung']!, list: 'dl-schaltung' })),
     anzGaenge,
     // Zeile: Rahmennummer | Position Rahmennummer | Kaufdatum
