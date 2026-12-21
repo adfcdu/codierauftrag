@@ -336,10 +336,8 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   const intro = el(doc, 'p');
   intro.append(
     doc.createTextNode(
-      'Auf dieser Webseite können Sie Ihre Daten für die Codierung Ihres Fahrrades oder Fahrradanhängers erfassen und ausdrucken.',
+      'Auf dieser Webseite können Sie Ihre Daten für die Codierung Ihres Fahrrades oder Fahrradanhängers erfassen und ausdrucken. Das spart Zeit beim Codierungstermin.',
     ),
-    el(doc, 'br'),
-    doc.createTextNode('Das spart Zeit beim Codierungstermin.'),
   );
   introSection.append(intro);
   // Orangener CTA-Button direkt nach dem Intro-Absatz (schließt den
