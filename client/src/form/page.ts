@@ -20,7 +20,6 @@ export const TYP_LIST = [
   'Rennrad',
   'Sportrad',
   'Trekkingrad',
-  'Anhänger',
 ];
 
 export const ART_LIST = ['Damenrad', 'Herrenrad', 'Jugendrad', 'Kinderrad', 'Mixed'];
@@ -510,10 +509,11 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
     rowStart(textField(doc, { id: 'marke', label: 'Marke', maxlength: MAX_LENGTHS['marke']! })),
     textField(doc, { id: 'modell', label: 'Modell', maxlength: MAX_LENGTHS['modell']! }),
     textField(doc, { id: 'farbe', label: 'Farbe', maxlength: MAX_LENGTHS['farbe']! }),
-    // Zeile: Radtyp | Anhänger-Toggle | Radart. Der Toggle schreibt
-    // „Anhänger“ ins Radtyp-Feld (resolve.ts) — values.typ bleibt die
-    // einzige Quelle, alle Folgen hängen unverändert an isTrailer(typ).
-    textField(doc, { id: 'typ', label: 'Radtyp (bzw. Anhänger)', maxlength: MAX_LENGTHS['typ']!, list: 'dl-typ' }),
+    // Zeile: Radtyp | Anhänger-Toggle | Radart. Der Toggle ist unabhängig
+    // vom Radtyp (values.anhaenger ist die eigene Quelle): bei aktiviertem
+    // Toggle wird das Radtyp-Feld deaktiviert (dom.ts → syncBikeFields),
+    // Preis, PDF und Feldsperren hängen am Flag, nicht am Typ-String.
+    textField(doc, { id: 'typ', label: 'Radtyp', maxlength: MAX_LENGTHS['typ']!, list: 'dl-typ' }),
     checkboxField(doc, 'anhaenger', 'Anhänger'),
     textField(doc, { id: 'art', label: 'Radart', maxlength: MAX_LENGTHS['art']!, list: 'dl-art' }),
     // Eigene Zeile: Schaltung | Anzahl Gänge (row-start als explizite

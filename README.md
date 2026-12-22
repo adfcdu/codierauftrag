@@ -46,7 +46,9 @@ Kunde dieses Formular aus:
 1. **Eigentümer*in und Adresse** — Vor- und Nachname, Mitgliedschaft, Ort, Straße,
    Hausnummer.
 2. **Fahrrad oder Anhänger** — Marke, Modell, Farbe, Typ, Rahmennummer (und deren
-   Position), Gänge, E-Bike/Akku, Carbon-Rahmen.
+   Position), Gänge, E-Bike/Akku, Carbon-Rahmen. Der **Anhänger-Toggle** ist
+   unabhängig vom Radtyp: bei aktiviertem Toggle wird das Radtyp-Feld
+   deaktiviert und der eigene Anhänger-Pfad (Preis, PDF, Feldsperren) gegriffen.
 
 Während der Eingabe löst das Formular **Ort** und **Straße** im Hintergrund gegen
 das ADFC-Straßen-Code-Verzeichnis (den ADFC-„Code-Server“) auf und setzt die **EIN**
@@ -154,10 +156,11 @@ ausschließlich im Browser der Besucher*in verarbeitet:
   nichts als Ort und Straße; Details im Block „Was an den Dritten geht“ unten.)
 - Das PDF entsteht im Browser und landet direkt im Download-Ordner.
 - Der QR-Code auf dem PDF (für das erneute Aufrufen des Formulars ohne Neuetippen)
-  kodiert alle 18 Werte im **URL-Fragment** (`#v=…`) — Browser übertragen Fragmente
+  kodiert alle 19 Werte im **URL-Fragment** (`#v=…`) — Browser übertragen Fragmente
   nie, auch das Scannen des QR-Codes sendet keine Daten über das Netz. (Für die
-  Kompatibilität mit älteren Ausdrucken versteht der Decoder zusätzlich
-  Query-Parameter-URLs.)
+  Kompatibilität mit älteren URLs versteht der Decoder zusätzlich
+  Query-Parameter-URLs; ein altes `typ=Anhänger` wird auf den Anhänger-Toggle
+  gemappt.)
 
 **Was diesen Server erreicht** — genau die getippten Ort- und Straße-Zeichenketten
 (je max. 100 Zeichen; bei Follow-ups zusätzlich der öffentliche AGS-Schlüssel) und

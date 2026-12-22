@@ -26,6 +26,8 @@ export interface FormValues {
   ebike: boolean;
   carbonRahmen: boolean;
   akku: boolean;
+  /** Anhänger-Toggle — eigene Quelle für den Anhänger-Pfad, unabhängig vom Radtyp */
+  anhaenger: boolean;
 }
 
 export const TEXT_FIELD_IDS = [
@@ -45,7 +47,7 @@ export const TEXT_FIELD_IDS = [
   'nrPos',
 ] as const;
 
-export const CHECKBOX_IDS = ['mitglied', 'ebike', 'carbonRahmen', 'akku'] as const;
+export const CHECKBOX_IDS = ['mitglied', 'ebike', 'carbonRahmen', 'akku', 'anhaenger'] as const;
 
 /** Streetcode resolution state — drives validation, EIN, gating. */
 export interface StreetcodeState {
@@ -183,21 +185,24 @@ export function anyValidationErrors(values: FormValues, state: StreetcodeState):
 
 // ── Price (computed live on every relevant change) ──
 
+/** Legacy: „Anhänger“ als Radtyp-String — nur zum Decodieren älterer QR-Links
+ *  (qr.ts). Die Anhänger-Erkennung läuft über `values.anhaenger`. */
 export function isTrailer(typ: string): boolean {
   return typ.trim().toLowerCase() === 'anhänger';
 }
 
 /**
- * Which fields of the Fahrrad/Anhänger section apply to the chosen Radtyp: a
- * trailer has neither a Pedelec drive, a carbon frame nor an Akku — and
- * neither a Radart, a Schaltung nor Gänge. Those fields are disabled and
- * emptied for „Anhänger“; „Akku codieren“ additionally requires a
- * Pedelec/E-Bike.
+ * Which fields of the Fahrrad/Anhänger section apply: a trailer (anhaenger
+ * toggle) has neither a Radtyp, a Pedelec drive, a carbon frame nor an Akku —
+ * and neither a Radart, a Schaltung nor Gänge. Those fields are disabled for
+ * a trailer (dom.ts → syncBikeFields; the Radtyp keeps its value, the other
+ * fields are emptied); „Akku codieren“ additionally requires a Pedelec/E-Bike.
  */
 export function fieldAvailability(
-  typ: string,
+  anhaenger: boolean,
   ebike: boolean,
 ): {
+  typ: boolean;
   carbonRahmen: boolean;
   ebike: boolean;
   akku: boolean;
@@ -205,14 +210,14 @@ export function fieldAvailability(
   schaltung: boolean;
   anzGaenge: boolean;
 } {
-  const trailer = isTrailer(typ);
   return {
-    carbonRahmen: !trailer,
-    ebike: !trailer,
-    akku: !trailer && ebike,
-    art: !trailer,
-    schaltung: !trailer,
-    anzGaenge: !trailer,
+    typ: !anhaenger,
+    carbonRahmen: !anhaenger,
+    ebike: !anhaenger,
+    akku: !anhaenger && ebike,
+    art: !anhaenger,
+    schaltung: !anhaenger,
+    anzGaenge: !anhaenger,
   };
 }
 
@@ -272,7 +277,7 @@ export interface PriceInfo {
 
 export function computePrice(values: FormValues): PriceInfo {
   const member = values.mitglied;
-  const trailer = isTrailer(values.typ);
+  const trailer = values.anhaenger;
   const descr = trailer ? 'Anhänger' : 'Fahrrad';
   // Carbon frame coding = a label instead of the engraved frame: the label
   // costs the sticker base price as the bike base charge — not a surcharge
@@ -280,7 +285,7 @@ export function computePrice(values: FormValues): PriceInfo {
   // Suppressed entirely when the Carbon-Rahmen toggle is disabled (ZEIGE_CARBONRAHMEN=false) —
   // also covers QR-prefilled values, which bypass the hidden form field.
   const carbon = CONFIG.zeigeCarbonRahmen && values.carbonRahmen && !trailer;
-  // A trailer has no Akku either — the toggle is disabled for „Anhänger“
+  // A trailer has no Akku either — the toggle is disabled for a trailer
   // (form/dom.ts → syncBikeFields); the guard keeps QR-prefilled values,
   // which bypass the disabled form field, out of the price as well.
   const akku = values.akku && !trailer;
@@ -338,7 +343,7 @@ export const CARBON_WARNING_TEXT =
  * trailer (QR-prefilled values bypass the disabled form field).
  */
 export function carbonWarningText(config: AppConfig, values: FormValues): string {
-  const carbon = config.zeigeCarbonRahmen && values.carbonRahmen && !isTrailer(values.typ);
+  const carbon = config.zeigeCarbonRahmen && values.carbonRahmen && !values.anhaenger;
   return carbon ? CARBON_WARNING_TEXT : '';
 }
 

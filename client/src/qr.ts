@@ -3,6 +3,7 @@
  * never transmit to the server. Older query-param URLs stay decodable.
  */
 
+import { isTrailer } from './values.js';
 import type { FormValues } from './values.js';
 
 declare const __APP_VERSION__: string;
@@ -24,7 +25,7 @@ const TEXT_FIELDS = [
   'nrPos',
 ] as const;
 
-const CHECKBOXES = ['mitglied', 'ebike', 'carbonRahmen', 'akku'] as const;
+const CHECKBOXES = ['mitglied', 'ebike', 'carbonRahmen', 'akku', 'anhaenger'] as const;
 
 /** Build the URL fragment `#v={version}&{field}={value}&…` for the given values. */
 export function encodeFragment(values: Partial<FormValues>): string {
@@ -51,7 +52,13 @@ function fromParams(params: URLSearchParams): Partial<FormValues> | null {
   for (const id of TEXT_FIELDS) {
     const value = params.get(id);
     if (value !== null) {
-      out[id] = value;
+      // Legacy: ältere QR-Links tragen den Anhänger als Radtyp-String — auf
+      // den eigenen Toggle mappen, damit diese Links weiter funktionieren.
+      if (id === 'typ' && isTrailer(value)) {
+        out['anhaenger'] = true;
+      } else {
+        out[id] = value;
+      }
       any = true;
     }
   }
@@ -69,7 +76,8 @@ function fromParams(params: URLSearchParams): Partial<FormValues> | null {
  * Decode the current location: fragment format if the hash carries a `v=` marker,
  * else the older query-param format (`+` → space, checkboxes by presence; raw
  * non-percent-encoded umlauts tolerated). Unknown params (e.g. fields of older
- * app versions) are ignored.
+ * app versions) are ignored; a legacy `typ=Anhänger` maps to the anhaenger
+ * toggle so older links keep working with the independent toggle.
  * Returns null when the location carries no form data.
  */
 export function decodeLocation(loc: Pick<Location, 'hash' | 'search'>): Partial<FormValues> | null {

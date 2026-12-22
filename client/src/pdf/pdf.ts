@@ -12,7 +12,7 @@ import {
   einParts,
   einText,
 } from '../ein.js';
-import { carbonWarningText, isTrailer, pdfFeeLines } from '../values.js';
+import { carbonWarningText, pdfFeeLines } from '../values.js';
 import { encodeUrl } from '../qr.js';
 import { render1DBarcode, renderQrCode } from './barcodes.js';
 import type { BarcodeDeps } from './barcodes.js';
@@ -160,9 +160,17 @@ export async function buildPdf(
   const parts = einParts(values, state, now);
   const displayedEin = einText(values, state, now);
   const [barcodeContent, barcodeLabel] = barCodeTextAndLabel(values, state, now);
-  const bikeOrTrailer = isTrailer(values.typ) ? 'Fahrradanhänger' : 'Fahrrad';
-  const bikeOrTrailerGenitive = isTrailer(values.typ) ? 'Fahrradanhängers' : 'Fahrrades';
-  const batteryOrEmpty = config.zeigeAkku ? ' (optional auch den Akku)' : '';
+  // Eigener Anhänger-Pfad: eigenes Dokument, nur dem Fahrrad-PDF nachempfunden.
+  // Für die Anhängercodierung irrelevante Felder (Radtyp, Bauart, Schaltung/
+  // Gänge sowie Pedelec/Carbon/Akku) werden im Anhänger-PDF nicht abgedruckt.
+  const trailer = values.anhaenger;
+  const orderTitle = trailer ? 'Auftrag zur Anhängercodierung' : 'Auftrag zur Fahrradcodierung';
+  const contractGenitive = trailer ? 'Anhängers' : 'Fahrrades';
+  const batteryOrEmpty = !trailer && config.zeigeAkku ? ' (optional auch den Akku)' : '';
+  const legalSubject = trailer
+    ? 'der von mir zur Codierung gebrachte Anhänger'
+    : 'das von mir zur Codierung gebrachte Fahrrad';
+  const legalObject = trailer ? 'mein Anhänger' : 'mein Fahrrad';
   const carbonWarning = carbonWarningText(config, values);
 
   const baseUrl =
@@ -355,6 +363,14 @@ export async function buildPdf(
     cursor = { x: LEFT_X, y: y + HEADER_ROW_GAP };
   }
 
+  /** Sektionsüberschrift ohne Ja/Nein-Paar (Anhänger-Pfad): nur der fette
+   *  Titel, der Cursor rückt wie bei pdfDataBoxHeader vor. */
+  function pdfPlainHeader(y: number, header: string): void {
+    setFont(10, 'bold');
+    doc.text(header, LEFT_X + PAD, lineBaseline(y, 10), { baseline: 'alphabetic' });
+    cursor = { x: LEFT_X, y: y + HEADER_ROW_GAP };
+  }
+
   function pdfDataBox(width: number, label: string, value: string): void {
     let x = cursor.x;
     let y = cursor.y;
@@ -514,52 +530,71 @@ export async function buildPdf(
     }
 
     // order text + contract sentence
-    plainText(LEFT_X, 67, `Auftrag zur ${bikeOrTrailer}codierung`, 14, 'bold');
+    plainText(LEFT_X, 67, orderTitle, 14, 'bold');
     justifiedText(
       LEFT_X,
       74,
       'Hiermit beauftrage ich den Allgemeinen Deutschen Fahrrad-Club (ADFC), ' +
         config.kreisVerband +
         ', den Rahmen meines ' +
-        bikeOrTrailerGenitive +
+        contractGenitive +
         batteryOrEmpty +
         ' mit einer persönlichen Codenummer zu versehen.',
       10,
       PAGEWIDTH,
     );
 
-    // owner / bicycle sections
+    // owner section (shared by both paths)
     pdfDataBoxHeader(88, 'Eigentümer*in:', 'ADFC-Mitglied:', values.mitglied);
     pdfDataBox(PAGEWIDTH, 'Nachname, Vorname:', `${values.nachname}, ${values.vorname}`);
     pdfDataBox(PAGEWIDTH, 'Anschrift:', `${values.strasse} ${values.hausnr}, ${values.ort}`);
-    pdfDataBoxHeader(
-      118,
-      `${bikeOrTrailer}:`,
-      'Pedelec/E-Bike:',
-      values.ebike,
-      config.zeigeCarbonRahmen ? { label: 'Carbon-Rahmen:', value: values.carbonRahmen } : undefined,
-    );
-    pdfDataBox(PAGEWIDTH * 0.28, 'Marke:', values.marke);
-    pdfDataBox(PAGEWIDTH * 0.28, 'Modell:', values.modell);
-    pdfDataBox(PAGEWIDTH * 0.22, 'Farbe:', values.farbe);
-    pdfDataBox(PAGEWIDTH * 0.22, 'Typ:', values.typ);
-    pdfDataBox(PAGEWIDTH * 0.28, 'Bauart:', values.art);
-    pdfDataBox(
-      PAGEWIDTH * 0.47,
-      'Rahmennummer (Anbringung):',
-      values.rahmenNr + (values.nrPos ? ` (${values.nrPos})` : ''),
-    );
-    pdfDataBox(
-      PAGEWIDTH * 0.25,
-      'Schaltung:',
-      (values.anzGaenge ? `${values.anzGaenge} Gang ` : '') + values.schaltung,
-    );
+
+    if (trailer) {
+      // Anhänger-Pfad: nur die relevanten Felder — Marke, Modell, Farbe und
+      // die Rahmennummer (Anbringung), die codiert wird. Radtyp, Bauart,
+      // Schaltung/Gänge und die Pedelec/Carbon/Akku-Checkboxen entfallen.
+      pdfPlainHeader(118, 'Anhänger:');
+      // drei gleich breite Felder über die volle Zeilenbreite — bündig mit
+      // der Rahmennummer-Zeile darunter
+      pdfDataBox(PAGEWIDTH / 3, 'Marke:', values.marke);
+      pdfDataBox(PAGEWIDTH / 3, 'Modell:', values.modell);
+      pdfDataBox(PAGEWIDTH / 3, 'Farbe:', values.farbe);
+      pdfDataBox(
+        PAGEWIDTH,
+        'Rahmennummer (Anbringung):',
+        values.rahmenNr + (values.nrPos ? ` (${values.nrPos})` : ''),
+      );
+    } else {
+      // Fahrrad-Pfad
+      pdfDataBoxHeader(
+        118,
+        'Fahrrad:',
+        'Pedelec/E-Bike:',
+        values.ebike,
+        config.zeigeCarbonRahmen ? { label: 'Carbon-Rahmen:', value: values.carbonRahmen } : undefined,
+      );
+      pdfDataBox(PAGEWIDTH * 0.28, 'Marke:', values.marke);
+      pdfDataBox(PAGEWIDTH * 0.28, 'Modell:', values.modell);
+      pdfDataBox(PAGEWIDTH * 0.22, 'Farbe:', values.farbe);
+      pdfDataBox(PAGEWIDTH * 0.22, 'Typ:', values.typ);
+      pdfDataBox(PAGEWIDTH * 0.28, 'Bauart:', values.art);
+      pdfDataBox(
+        PAGEWIDTH * 0.47,
+        'Rahmennummer (Anbringung):',
+        values.rahmenNr + (values.nrPos ? ` (${values.nrPos})` : ''),
+      );
+      pdfDataBox(
+        PAGEWIDTH * 0.25,
+        'Schaltung:',
+        (values.anzGaenge ? `${values.anzGaenge} Gang ` : '') + values.schaltung,
+      );
+    }
 
     // legal texts (verbatim — including the double space after "dass")
     justifiedText(
       LEFT_X,
       179,
-      `Ich versichere, dass  das von mir zur Codierung gebrachte ${bikeOrTrailer} mein Eigentum ist. Ich bin damit einverstanden, dass mein ${bikeOrTrailer} durch den ADFC codiert wird. Obige Daten sind korrekt erfasst.`,
+      `Ich versichere, dass  ${legalSubject} mein Eigentum ist. Ich bin damit einverstanden, dass ${legalObject} durch den ADFC codiert wird. Obige Daten sind korrekt erfasst.`,
       10,
       100,
     );

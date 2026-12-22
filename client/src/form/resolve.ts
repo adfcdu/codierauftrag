@@ -5,7 +5,6 @@
 
 import {
   readForm,
-  isTrailer,
   validateField,
 } from '../values.js';
 import type { FormValues, StreetcodeState } from '../values.js';
@@ -200,28 +199,10 @@ export function wireForm(
   ]) {
     wireField(id);
   }
-  for (const id of ['mitglied', 'ebike', 'carbonRahmen', 'akku']) {
+  for (const id of ['mitglied', 'ebike', 'carbonRahmen', 'akku', 'anhaenger']) {
     const input = doc.getElementById(id) as HTMLInputElement | null;
     input?.addEventListener('change', () => refreshDisplay());
   }
-  // Anhänger-Toggle (page.ts): schreibt „Anhänger“ ins Radtyp-Feld und
-  // stellt beim Abschalten den zuvor eingegebenen Radtyp wieder her.
-  // values.typ bleibt die einzige Quelle — Preis, Feldsperren
-  // (syncBikeFields), PDF, EIN, QR und Fehlermail hängen unverändert
-  // daran; der Toggle-Zustand selbst wird in syncBikeFields (dom.ts) aus
-  // dem Feldwert gespiegelt.
-  let lastBikeTyp = '';
-  const anhaengerToggle = doc.getElementById('anhaenger') as HTMLInputElement | null;
-  anhaengerToggle?.addEventListener('change', () => {
-    const typInput = doc.getElementById('typ') as HTMLInputElement;
-    if (anhaengerToggle.checked) {
-      if (!isTrailer(typInput.value)) lastBikeTyp = typInput.value;
-      typInput.value = 'Anhänger';
-    } else if (isTrailer(typInput.value)) {
-      typInput.value = lastBikeTyp;
-    }
-    refreshDisplay();
-  });
 
   // Codierauftrag herunterladen: lazy chunk (jsPDF + bwip-js stay out of the initial bundle).
   // While the chunk loads and the PDF is generated the button shows a busy

@@ -51,6 +51,7 @@ function values(overrides: Partial<FormValues> = {}): FormValues {
     ebike: false,
     carbonRahmen: false,
     akku: false,
+    anhaenger: false,
     ...overrides,
   };
 }
@@ -88,17 +89,17 @@ describe('priceLineText — the coding method named in the price bar', () => {
 
   it('names the Nadelmarkierung for a trailer', () => {
     useConfig();
-    expect(priceLineText(values({ typ: 'Anhänger' }))).toBe(
+    expect(priceLineText(values({ anhaenger: true }))).toBe(
       'Codiergebühr: Anhänger (Nadelmarkierung): 20,00 € (Nichtmitglied)',
     );
   });
 
   it('ignores a set Akku toggle for a trailer (the toggle is disabled there)', () => {
     useConfig();
-    expect(priceLineText(values({ typ: 'Anhänger', akku: true }))).toBe(
+    expect(priceLineText(values({ anhaenger: true, akku: true }))).toBe(
       'Codiergebühr: Anhänger (Nadelmarkierung): 20,00 € (Nichtmitglied)',
     );
-    expect(extraEtikettNoteText(values({ typ: 'Anhänger', akku: true }))).toBe('');
+    expect(extraEtikettNoteText(values({ anhaenger: true, akku: true }))).toBe('');
   });
 
   it('falls back to the Nadelmarkierung when ZEIGE_CARBONRAHMEN=false', () => {
@@ -175,7 +176,7 @@ describe('carbonWarningText — the warning above the PDF fee block', () => {
     const config = useConfig();
     expect(carbonWarningText(config, values())).toBe('');
     expect(carbonWarningText(config, values({ akku: true }))).toBe('');
-    expect(carbonWarningText(config, values({ typ: 'Anhänger', carbonRahmen: true }))).toBe('');
+    expect(carbonWarningText(config, values({ anhaenger: true, carbonRahmen: true }))).toBe('');
   });
 
   it('stays empty when ZEIGE_CARBONRAHMEN=false hides the carbon coding', () => {
@@ -203,7 +204,7 @@ describe('extraEtikettNoteText — only shown when a Sicherheitsetikett is used'
     useConfig();
     expect(extraEtikettNoteText(values())).toBe('');
     expect(extraEtikettNoteText(values({ mitglied: true }))).toBe('');
-    expect(extraEtikettNoteText(values({ typ: 'Anhänger' }))).toBe('');
+    expect(extraEtikettNoteText(values({ anhaenger: true }))).toBe('');
   });
 
   it('appears for a carbon frame and for an Akku', () => {

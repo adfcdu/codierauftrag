@@ -4,7 +4,7 @@
  */
 
 import { einParts, isEinValid } from '../ein.js';
-import { anyValidationErrors, extraEtikettNoteText, fieldAvailability, isTrailer, priceLineText } from '../values.js';
+import { anyValidationErrors, extraEtikettNoteText, fieldAvailability, priceLineText } from '../values.js';
 import type { FormValues, StreetcodeState } from '../values.js';
 import { setComboEnabled, syncComboArrows } from './combobox.js';
 import type { BuiltPage } from './page.js';
@@ -50,24 +50,27 @@ export function setBusy(doc: Document, fieldId: 'ort' | 'strasse', busy: boolean
   container?.classList.toggle('busy', busy);
 }
 
-/** Felder des Abschnitts „Fahrrad/Anhänger“ hängen vom Radtyp und voneinander
- *  ab (values.ts → fieldAvailability): bei „Anhänger“ sind Carbon-Rahmen,
- *  Pedelec/E-Bike und Akku codieren deaktiviert (ausgegraut, nicht
- *  fokussierbar) und Radart, Schaltung sowie Anzahl Gänge zusätzlich geleert —
- *  ein Anhänger hat weder Schaltung noch Gänge. „Akku codieren“ setzt
- *  außerdem ein Pedelec/E-Bike voraus. Gesetzte Häkchen werden entfernt, sonst
- *  bliebe der Akku-Aufpreis oder eine Etiketten-Codierung in Preis und PDF
- *  stehen, ohne dass der Nutzer sie noch abwählen könnte. No-op für Felder,
- *  die per Konfiguration fehlen (ZEIGE_AKKU/ZEIGE_CARBONRAHMEN = false). */
+/** Felder des Abschnitts „Fahrrad/Anhänger“ hängen am Anhänger-Toggle und
+ *  voneinander ab (values.ts → fieldAvailability): bei aktiviertem Toggle
+ *  wird das Radtyp-Feld deaktiviert (ausgegraut, Wert bleibt erhalten) und
+ *  Carbon-Rahmen, Pedelec/E-Bike sowie Akku codieren ebenfalls — ein
+ *  Anhänger hat weder Radtyp noch Pedelec-Antrieb. Radart, Schaltung und
+ *  Anzahl Gänge werden zusätzlich geleert — ein Anhänger hat weder Schaltung
+ *  noch Gänge. „Akku codieren“ setzt außerdem ein Pedelec/E-Bike voraus.
+ *  Gesetzte Häkchen werden entfernt, sonst bliebe der Akku-Aufpreis oder
+ *  eine Etiketten-Codierung in Preis und PDF stehen, ohne dass der Nutzer
+ *  sie noch abwählen könnte. No-op für Felder, die per Konfiguration fehlen
+ *  (ZEIGE_AKKU/ZEIGE_CARBONRAHMEN = false). */
 export function syncBikeFields(doc: Document): void {
-  const typ = (doc.getElementById('typ') as HTMLInputElement | null)?.value ?? '';
-  // Anhänger-Toggle spiegelt das Radtyp-Feld: checked genau dann, wenn
-  // isTrailer(typ) — deckt den Toggle selbst (resolve.ts) genauso ab wie
-  // QR-Prefill oder manuell getipptes „Anhänger“ im Radtyp-Feld.
+  // Der Anhänger-Toggle ist die einzige Quelle (values.anhaenger) — hier nur
+  // lesen, nie spiegeln: der Toggle selbst (resolve.ts) und QR-Prefill setzen
+  // ihn, alles Weitere hängt an fieldAvailability.
   const anhaenger = doc.getElementById('anhaenger') as HTMLInputElement | null;
-  if (anhaenger) anhaenger.checked = isTrailer(typ);
   const ebike = doc.getElementById('ebike') as HTMLInputElement | null;
-  const allowed = fieldAvailability(typ, ebike?.checked ?? false);
+  const allowed = fieldAvailability(anhaenger?.checked ?? false, ebike?.checked ?? false);
+  // Radtyp deaktivieren, aber nicht leeren — der eingegebene Typ bleibt
+  // erhalten und ist beim Abschalten des Toggles wieder da.
+  setTextEnabledKeepValue(doc, 'typ', allowed.typ);
   setToggleEnabled(doc, 'carbonRahmen', allowed.carbonRahmen);
   setToggleEnabled(doc, 'ebike', allowed.ebike);
   setToggleEnabled(doc, 'akku', allowed.akku);
@@ -89,6 +92,16 @@ function setTextEnabled(doc: Document, id: string, enabled: boolean): void {
   if (!input) return;
   setComboEnabled(input, enabled); // sperrt Input + Combo-Pfeil, schließt die Liste
   if (!enabled) input.value = '';
+  input.closest('.input-text')?.classList.toggle('disabled', !enabled);
+}
+
+/** Wie setTextEnabled, aber ohne das Feld zu leeren (Radtyp beim
+ *  Anhänger-Toggle): sperrt Input + Combo-Pfeil und graut aus, der
+ *  eingegebene Wert bleibt erhalten. */
+function setTextEnabledKeepValue(doc: Document, id: string, enabled: boolean): void {
+  const input = doc.getElementById(id) as HTMLInputElement | null;
+  if (!input) return;
+  setComboEnabled(input, enabled);
   input.closest('.input-text')?.classList.toggle('disabled', !enabled);
 }
 

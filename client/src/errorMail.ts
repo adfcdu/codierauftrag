@@ -26,7 +26,7 @@ const TEXT_ROWS: ReadonlyArray<readonly [keyof FormValues, string]> = [
   ['marke', 'Marke'],
   ['modell', 'Modell'],
   ['farbe', 'Farbe'],
-  ['typ', 'Radtyp (bzw. Anhänger)'],
+  ['typ', 'Radtyp'],
   ['art', 'Radart'],
   ['schaltung', 'Schaltung'],
   ['anzGaenge', 'Anzahl Gänge'],
@@ -40,6 +40,7 @@ const TOGGLE_ROWS: ReadonlyArray<readonly [keyof FormValues, string]> = [
   ['ebike', 'Pedelec/E-Bike'],
   ['carbonRahmen', 'Carbon-Rahmen'],
   ['akku', 'Akku codieren'],
+  ['anhaenger', 'Anhänger'],
 ];
 
 /** Plain-text draft body (CRLF — mail clients expect it). */

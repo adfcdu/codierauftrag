@@ -30,6 +30,7 @@ function values(overrides: Partial<FormValues> = {}): FormValues {
     ebike: false,
     carbonRahmen: false,
     akku: true,
+    anhaenger: false,
     ...overrides,
   };
 }
@@ -42,7 +43,7 @@ describe('buildErrorMailBody — content', () => {
     expect(body).toContain('Marke: Velo');
     expect(body).toContain('Modell: City 7');
     expect(body).toContain('Farbe: rot');
-    expect(body).toContain('Radtyp (bzw. Anhänger): Trekkingrad');
+    expect(body).toContain('Radtyp: Trekkingrad');
     expect(body).toContain('Radart: Damenrad');
     expect(body).toContain('Schaltung: Kette');
     expect(body).toContain('Anzahl Gänge: 21');
@@ -52,6 +53,7 @@ describe('buildErrorMailBody — content', () => {
     expect(body).toContain('Pedelec/E-Bike: nein');
     expect(body).toContain('Carbon-Rahmen: nein');
     expect(body).toContain('Akku codieren: ja');
+    expect(body).toContain('Anhänger: nein');
   });
 
   it('never carries Vorname, Nachname or Hausnummer', () => {

@@ -343,8 +343,8 @@ export function openComboAll(input: HTMLInputElement): void {
   controllers.get(input)?.openAll();
 }
 
-/** Feld samt Pfeil-Button sperren (Radtyp „Anhänger“ sperrt Radart und
- *  Schaltung): ein deaktiviertes Input nimmt keinen Fokus und keine Eingabe
+/** Feld samt Pfeil-Button sperren (der Anhänger-Toggle sperrt Radtyp, Radart
+ *  und Schaltung): ein deaktiviertes Input nimmt keinen Fokus und keine Eingabe
  *  mehr an — der Pfeil wäre aber weiter klickbar und würde einen Wert in das
  *  gesperrte Feld schreiben. Daher sperrt diese Funktion beides und schließt
  *  eine offene Liste. */
