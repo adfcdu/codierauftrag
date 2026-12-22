@@ -81,7 +81,8 @@ Ausfertigungen („Ausfertigung ADFC“ / „Ausfertigung Kundin/Kunde“, konfi
 als einzelnes Blatt) mit dem vollständigen Datensatz, der EIN mit 1-D-Barcode
 (Code128/Code39/Code39ext), einem QR-Code, der das Formular mit allen Werten erneut
 lädt, der Eigentumserklärung, der gedruckten Einwilligung zur Aufbewahrung, dem
-Gebührenblock (inkl. optionaler Umsatzsteuer), den Zahlungs- und Ausweis-Kästchen
+Gebührenblock (inkl. optionaler Umsatzsteuer), den Zahlungs- und Prüf-Kästchen
+(Ausweis, Mitgliedsausweis bei aktivem Mitglied-Toggle, Eigentumsnachweis per Config)
 sowie den Unterschriftenlinien. Das PDF wird im Browser erzeugt und heruntergeladen
 — es wird nirgendwo hochgeladen.
 
@@ -323,7 +324,8 @@ wenn die angezeigte EIN vom transliterierten Barcode-Label abweicht, EIN-Werteze
 mit 1-D-Barcode und jsPDF-gezeichnetem Label, QR-Code mit Ruhezone und Rahmen,
 Datenboxen, Eigentumserklärung, Aufbewahrungs-Einwilligung, Gebührenblock
 (Betrag mit Mitgliedsstatus, Codierverfahren je Position, optionale
-MwSt-Zeilen), Zahlungs-/Ausweis-Kästchen, Unterschriftenlinien und ein
+MwSt-Zeilen), Zahlungs-/Prüf-Kästchen (Ausweis, Mitgliedsausweis bei aktivem
+Mitglied-Toggle, Eigentumsnachweis per Config), Unterschriftenlinien und ein
 Version-/Footer-Band am Seitenende — dessen Unterkante denselben 10-mm-Rand
 zur Seitenkante hält wie der obere Rand über dem QR-Code, die
 Unterschriftenlinien mit unverändertem Abstand darüber. Der Gebührenrahmen

@@ -716,17 +716,23 @@ export async function buildPdf(
     doc.text('Unterschrift/Stempel ADFC', 120 + PAD, lineBaseline(signatureY, 8), { baseline: 'alphabetic' });
 
     // Right-column block, top→bottom on the ADFC copy: carbon warning, then
-    // the ID/proof-of-ownership check box, then the fee frame ('Gebühr:'), then
-    // the payment box. All frames share the same vertical gap (BOX_GAP) and the
-    // same top/bottom padding (BOX_PAD_V) — frame heights are content + 2·pad.
-    // The customer sheet carries no check boxes, so its fee frame keeps the
-    // classic top position — the ADFC copy shifts it down by the ID box height.
+    // the ID/membership/proof-of-ownership check box, then the fee frame
+    // ('Gebühr:'), then the payment box. All frames share the same vertical
+    // gap (BOX_GAP) and the same top/bottom padding (BOX_PAD_V) — frame
+    // heights are content + 2·pad. The customer sheet carries no check boxes,
+    // so its fee frame keeps the classic top position — the ADFC copy shifts
+    // it down by the ID box height.
     const adfcCopy = copyText !== CUSTOMER_COPY_LABEL;
     const blockTop = 180;
     const BOX_GAP = 3; // vertical gap between the block's frames (mm)
     const BOX_PAD_V = 2; // top/bottom padding inside each frame (mm)
     const lh12 = lineHeightMm(12);
-    const idRows = adfcCopy ? (config.zeigeEigentumsnachweis ? 2 : 1) : 0;
+    // Reihen im Prüfrahmen: Ausweis immer, Mitgliedsausweis nur bei aktivem
+    // Mitglied-Toggle, Eigentumsnachweis per Config — nur auf der ADFC-
+    // Ausfertigung (Kundenausfertigung bleibt ohne Kästchen)
+    const idRows = adfcCopy
+      ? 1 + (values.mitglied ? 1 : 0) + (config.zeigeEigentumsnachweis ? 1 : 0)
+      : 0;
     const idCheckHeight = idRows > 0 ? (idRows - 1) * 8 + lh12 + 2 * BOX_PAD_V : 0;
     const feeTop = blockTop + (idCheckHeight > 0 ? idCheckHeight + BOX_GAP : 0);
 
@@ -768,26 +774,25 @@ export async function buildPdf(
     }
 
     // ADFC check boxes — only the ADFC copy carries them; the customer sheet
-    // stays blank. Top→bottom: ID + proof-of-ownership check (above the fee
-    // frame), then 'Betrag erhalten durch' (below the fee frame).
+    // stays blank. Top→bottom: ID + membership + proof-of-ownership check
+    // (above the fee frame), then 'Betrag erhalten durch' (below the fee frame).
     if (adfcCopy) {
       setFont(12, 'normal');
-      // ID check + proof-of-ownership check share one frame at the very top of
-      // the block; rows at 8 mm pitch after the top padding, circle per row
+      // The check rows share one frame at the very top of the block; rows at
+      // 8 mm pitch after the top padding, circle per row. Order: Ausweis,
+      // Mitgliedsausweis (only with the member toggle active), Eigentumsnachweis
+      // (per config) — the frame height above grows with the row count.
       const idCheckPos = blockTop;
       doc.rect(122, idCheckPos, RIGHT_X - 122, idCheckHeight);
-      const row1 = idCheckPos + BOX_PAD_V;
-      doc.text('Ausweis überprüft', 129 + PAD, lineBaseline(row1, 12), {
-        baseline: 'alphabetic',
-      });
-      doc.circle(126, row1 + 2.8, 2);
-      if (config.zeigeEigentumsnachweis) {
-        const row2 = row1 + 8;
-        doc.text('Eigentumsnachweis überprüft', 129 + PAD, lineBaseline(row2, 12), {
-          baseline: 'alphabetic',
-        });
-        doc.circle(126, row2 + 2.8, 2);
-      }
+      let rowY = idCheckPos + BOX_PAD_V;
+      const checkRow = (label: string): void => {
+        doc.text(label, 129 + PAD, lineBaseline(rowY, 12), { baseline: 'alphabetic' });
+        doc.circle(126, rowY + 2.8, 2);
+        rowY += 8;
+      };
+      checkRow('Ausweis überprüft');
+      if (values.mitglied) checkRow('Mitgliedsausweis überprüft');
+      if (config.zeigeEigentumsnachweis) checkRow('Eigentumsnachweis überprüft');
       // payment box (prices AND (bar OR card)) — directly below the fee frame;
       // title row plus one row per payment method after the top padding
       if (config.zeigePreise && (config.zeigeBarzahlung || config.zeigeKartenzahlung)) {
