@@ -420,25 +420,51 @@ export async function buildPdf(
   }
 
   /**
-   * Rahmennummer-Block: EINE Box über die volle Zeilenbreite, die mit jeder
-   * weiteren Rahmennummer um eine Datenbox-Zeile (DATABOX_HEIGHT) nach unten
-   * wächst — statt je Eintrag eine neue Box zu zeichnen. Das Label steht
-   * einmal oben (Metrik wie pdfDataBox), je Eintrag ein Wert bottom-bündig
-   * in seiner eigenen Zeile; bei genau einem Eintrag ist das Bild identisch
-   * zu pdfDataBox. Cursor-Konvention wie pdfDataBox (y = Oberkante der
-   * LETZTEN Zeile), damit legalShift die Sektionsunterkante korrekt liest.
+   * Rahmennummer-Block: EINE Box über die volle Zeilenbreite. Die Nummern
+   * stehen als Fließtext hintereinander, mit „, “ getrennt; ist eine Zeile
+   * voll, bricht der Text zwischen den Einträgen in die nächste Zeile um
+   * („Nummer (Position)“ bleibt dabei zusammen) und die Box wächst um die
+   * Zeilenhöhe nach unten. Das Label steht einmal oben (Metrik wie
+   * pdfDataBox), die erste Textzeile auf der bisherigen Einzelwert-Baseline —
+   * bei genau einem Eintrag ist das Bild identisch zu pdfDataBox.
+   * Cursor-Konvention: cursor.y + DATABOX_HEIGHT = Boxunterkante, damit
+   * legalShift die Sektionsunterkante korrekt liest.
    */
   function pdfRahmennummerBox(entries: RahmennummerEntry[]): void {
     if (entries.length === 0) return; // keine ausgefüllte Zeile → keine Box
     let x = cursor.x;
     let y = cursor.y;
-    const height = entries.length * DATABOX_HEIGHT;
     if (x + PAGEWIDTH > RIGHT_X + 0.5) {
       x = LEFT_X;
       y += DATABOX_HEIGHT;
     }
-    // ein Außenrahmen für den ganzen erweiterten Bereich — cell() mit leerem
-    // Text zeichnet nur den Rahmen, keine Innenlinien zwischen den Werten
+    // Fließtext zusammenstellen: Einträge mit „, “ verketten, umbrechen nur
+    // zwischen Einträgen, wenn die Zeile voll ist; eine einzelne zu lange
+    // Nummer wird wie in pdfDataBox zeichenweise gekürzt.
+    setFont(11, 'normal');
+    const maxWidth = PAGEWIDTH - 2 * PAD;
+    const lines: string[] = [];
+    let current = '';
+    for (const entry of entries) {
+      let text = rahmenNummerText(entry);
+      while (text && doc.getTextWidth(text) > maxWidth) text = text.slice(0, -1);
+      const candidate = current === '' ? text : `${current}, ${text}`;
+      if (current !== '' && doc.getTextWidth(candidate) > maxWidth) {
+        lines.push(current);
+        current = text;
+      } else {
+        current = candidate;
+      }
+    }
+    if (current !== '') lines.push(current);
+    // Boxhöhe: eine Textzeile behält die bisherige Datenbox-Höhe (Bild bei
+    // genau einem Eintrag unverändert), jede umgebrochene Zeile wächst um die
+    // Zeilenhöhe — unter der letzten Zeile bleibt der VALUE_LIFT-Abstand.
+    const valueMetrics = lineMetrics(11);
+    const lineHeight = lineHeightMm(11);
+    const height = DATABOX_HEIGHT + (lines.length - 1) * lineHeight;
+    // ein Außenrahmen für den ganzen Bereich — cell() mit leerem Text
+    // zeichnet nur den Rahmen, keine Innenlinien
     cell(x, y, PAGEWIDTH, height, '', { border: true, fontSize: 11 });
     // Label einmal oben — exakt die Metrik aus pdfDataBox
     const labelMetrics = lineMetrics(8);
@@ -446,16 +472,12 @@ export async function buildPdf(
     doc.text('Rahmennummer (Anbringung):', x + PAD, y + 0.7 + labelMetrics.cap + 0.51, {
       baseline: 'alphabetic',
     });
-    // je Eintrag ein Wert, bottom-bündig in seiner DATABOX_HEIGHT-Zeile
-    // (Baseline-Formel wie cell() mit valign 'B' und lift VALUE_LIFT)
+    // Fließtext: erste Zeile auf der bisherigen Einzelwert-Baseline, jede
+    // weitere um die Zeilenhöhe tiefer
     setFont(11, 'normal');
-    const valueMetrics = lineMetrics(11);
-    entries.forEach((entry, i) => {
-      let text = rahmenNummerText(entry);
-      while (text && doc.getTextWidth(text) > PAGEWIDTH - 1) text = text.slice(0, -1);
-      doc.text(text, x + PAD, y + (i + 1) * DATABOX_HEIGHT - valueMetrics.desc - VALUE_LIFT, {
-        baseline: 'alphabetic',
-      });
+    const firstBaseline = y + DATABOX_HEIGHT - valueMetrics.desc - VALUE_LIFT;
+    lines.forEach((line, i) => {
+      doc.text(line, x + PAD, firstBaseline + i * lineHeight, { baseline: 'alphabetic' });
     });
     cursor = { x: x + PAGEWIDTH, y: y + height - DATABOX_HEIGHT };
   }

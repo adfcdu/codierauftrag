@@ -261,11 +261,12 @@ für ein einseitiges Formular. Es ist vollständig reaktiv:
   darüber fluchten. Im PDF erscheinen die ausgefüllten Zeilen in EINER
   gemeinsamen Vollbreiten-Box „Rahmennummer (Anbringung)“ unter den
   Fahrrad-Daten (Zeilenordnung dort: Marke/Modell/Farbe → Typ/Bauart/
-  Schaltung → Rahmennummern), die mit jeder weiteren Zeile um eine
-  Datenbox-Höhe nach unten wächst — Label einmal oben, je Zeile ein Wert
-  bottom-bündig (`pdfRahmennummerBox` in `client/src/pdf/pdf.ts`); ganz
-  leere Zeilen werden weder gedruckt noch in den Fehlerbericht
-  aufgenommen. Der Rechtstext im PDF bleibt bei seiner festen
+  Schaltung → Rahmennummern): Die Nummern stehen als Fließtext
+  hintereinander, mit „, “ getrennt, und brechen zwischen den Einträgen
+  in die nächste Zeile um, wenn eine Zeile voll ist — die Box wächst pro
+  umgebrochener Zeile nach unten (`pdfRahmennummerBox` in
+  `client/src/pdf/pdf.ts`); ganz leere Zeilen werden weder gedruckt noch
+  in den Fehlerbericht aufgenommen. Der Rechtstext im PDF bleibt bei seiner festen
   Position, solange die Datenboxen reichen, und rückt bei Bedarf mit
   (adaptive Position über `legalShift` in `client/src/pdf/pdf.ts`).
 - **Live-Preiszeile** (``Codiergebühr: Fahrrad (Nadelmarkierung) + Akku (2 Sicherheitsetiketten): 7,50 € (Mitglied)``),
