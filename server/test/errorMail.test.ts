@@ -26,14 +26,10 @@ function values(overrides: Partial<FormValues> = {}): FormValues {
     anzGaenge: '21',
     rahmenNr: 'R-12345',
     nrPos: 'Sattelrohr',
-    verkaeufer: 'Zweirad Meier',
-    kaufOrt: 'Beispielstadt',
-    kaufDatum: '2016-06-15',
     mitglied: true,
     ebike: false,
     carbonRahmen: false,
     akku: true,
-    beleg: true,
     ...overrides,
   };
 }
@@ -52,13 +48,10 @@ describe('buildErrorMailBody — content', () => {
     expect(body).toContain('Anzahl Gänge: 21');
     expect(body).toContain('Rahmennummer: R-12345');
     expect(body).toContain('Position Rahmennummer: Sattelrohr');
-    expect(body).toContain('Verkäufer: Zweirad Meier');
-    expect(body).toContain('Kaufort: Beispielstadt');
     expect(body).toContain('ADFC-Mitglied: ja');
     expect(body).toContain('Pedelec/E-Bike: nein');
     expect(body).toContain('Carbon-Rahmen: nein');
     expect(body).toContain('Akku codieren: ja');
-    expect(body).toContain('Kaufbeleg vorhanden: ja');
   });
 
   it('never carries Vorname, Nachname or Hausnummer', () => {
@@ -70,10 +63,6 @@ describe('buildErrorMailBody — content', () => {
     expect(body).not.toContain('Vorname:');
     expect(body).not.toContain('Nachname:');
     expect(body).not.toContain('Hausnummer:');
-  });
-
-  it('prints the Kaufdatum as TT.MM.JJJJ', () => {
-    expect(buildErrorMailBody(values(), CTX)).toContain('Kaufdatum: 15.06.2016');
   });
 
   it('marks empty text fields as (leer)', () => {

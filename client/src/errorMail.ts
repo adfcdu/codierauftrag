@@ -7,7 +7,6 @@
  */
 
 import { CONFIG } from './configTypes.js';
-import { kaufDatumDisplayYmd } from './values.js';
 import type { FormValues } from './values.js';
 
 export interface ErrorMailContext {
@@ -33,9 +32,6 @@ const TEXT_ROWS: ReadonlyArray<readonly [keyof FormValues, string]> = [
   ['anzGaenge', 'Anzahl Gänge'],
   ['rahmenNr', 'Rahmennummer'],
   ['nrPos', 'Position Rahmennummer'],
-  ['kaufDatum', 'Kaufdatum'],
-  ['verkaeufer', 'Verkäufer'],
-  ['kaufOrt', 'Kaufort'],
 ];
 
 /** Toggles in the draft, in form order. */
@@ -44,7 +40,6 @@ const TOGGLE_ROWS: ReadonlyArray<readonly [keyof FormValues, string]> = [
   ['ebike', 'Pedelec/E-Bike'],
   ['carbonRahmen', 'Carbon-Rahmen'],
   ['akku', 'Akku codieren'],
-  ['beleg', 'Kaufbeleg vorhanden'],
 ];
 
 /** Plain-text draft body (CRLF — mail clients expect it). */
@@ -61,10 +56,7 @@ export function buildErrorMailBody(values: FormValues, ctx: ErrorMailContext): s
   for (const [key, label] of TEXT_ROWS) {
     const raw = values[key];
     const text = typeof raw === 'string' ? raw.trim() : '';
-    // Kaufdatum liegt kanonisch als Y-m-d vor — im Bericht wie im PDF als
-    // TT.MM.JJJJ, damit die Angabe lesbar bleibt
-    const shown = key === 'kaufDatum' && text !== '' ? kaufDatumDisplayYmd(text) : text;
-    lines.push(`${label}: ${shown === '' ? '(leer)' : shown}`);
+    lines.push(`${label}: ${text === '' ? '(leer)' : text}`);
   }
   for (const [key, label] of TOGGLE_ROWS) {
     lines.push(`${label}: ${values[key] === true ? 'ja' : 'nein'}`);

@@ -47,14 +47,10 @@ function values(overrides: Partial<FormValues> = {}): FormValues {
     anzGaenge: '',
     rahmenNr: '',
     nrPos: '',
-    verkaeufer: '',
-    kaufOrt: '',
-    kaufDatum: '',
     mitglied: false,
     ebike: false,
     carbonRahmen: false,
     akku: false,
-    beleg: false,
     ...overrides,
   };
 }

@@ -47,7 +47,6 @@ Kunde dieses Formular aus:
    Hausnummer.
 2. **Fahrrad oder Anhänger** — Marke, Modell, Farbe, Typ, Rahmennummer (und deren
    Position), Gänge, E-Bike/Akku, Carbon-Rahmen.
-3. **Kaufblock** — Verkäufer, Ort, Datum, Kaufbeleg vorhanden.
 
 Während der Eingabe löst das Formular **Ort** und **Straße** im Hintergrund gegen
 das ADFC-Straßen-Code-Verzeichnis (den ADFC-„Code-Server“) auf und setzt die **EIN**
@@ -140,8 +139,8 @@ Das ist der Kern des Projekts. Diese Fakten sind die Grundlage der mitgelieferte
 Datenschutzerklärung
 ([`client/public/impressum_datenschutz.html`](client/public/impressum_datenschutz.html)):
 
-**Was niemals einen Server erreicht** — alle 22 Formularwerte (Name, Anschrift mit
-Hausnummer, Fahrraddaten inkl. Rahmennummer, Kaufdaten), die EIN und das PDF werden
+**Was niemals einen Server erreicht** — alle 18 Formularwerte (Name, Anschrift mit
+Hausnummer, Fahrraddaten inkl. Rahmennummer), die EIN und das PDF werden
 ausschließlich im Browser der Besucher*in verarbeitet:
 
 - Das Formular-Element hat **kein `action`, kein `method`** — es kann gar nichts
@@ -155,7 +154,7 @@ ausschließlich im Browser der Besucher*in verarbeitet:
   nichts als Ort und Straße; Details im Block „Was an den Dritten geht“ unten.)
 - Das PDF entsteht im Browser und landet direkt im Download-Ordner.
 - Der QR-Code auf dem PDF (für das erneute Aufrufen des Formulars ohne Neuetippen)
-  kodiert alle 22 Werte im **URL-Fragment** (`#v=…`) — Browser übertragen Fragmente
+  kodiert alle 18 Werte im **URL-Fragment** (`#v=…`) — Browser übertragen Fragmente
   nie, auch das Scannen des QR-Codes sendet keine Daten über das Netz. (Für die
   Kompatibilität mit älteren Ausdrucken versteht der Decoder zusätzlich
   Query-Parameter-URLs.)

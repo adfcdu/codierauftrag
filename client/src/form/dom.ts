@@ -26,7 +26,7 @@ export function buildDatalist(
 }
 
 function fieldContainer(doc: Document, id: string): HTMLElement {
-  return doc.getElementById(id)?.closest('.input-text, .input-date, .input-check') as HTMLElement;
+  return doc.getElementById(id)?.closest('.input-text, .input-check') as HTMLElement;
 }
 
 /** Show/remove the red validation message below the field (or hide it while busy). */

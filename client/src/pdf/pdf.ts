@@ -12,7 +12,7 @@ import {
   einParts,
   einText,
 } from '../ein.js';
-import { carbonWarningText, isTrailer, kaufDatumDisplayYmd, pdfFeeLines } from '../values.js';
+import { carbonWarningText, isTrailer, pdfFeeLines } from '../values.js';
 import { encodeUrl } from '../qr.js';
 import { render1DBarcode, renderQrCode } from './barcodes.js';
 import type { BarcodeDeps } from './barcodes.js';
@@ -528,7 +528,7 @@ export async function buildPdf(
       PAGEWIDTH,
     );
 
-    // owner / bicycle / purchase sections
+    // owner / bicycle sections
     pdfDataBoxHeader(88, 'Eigentümer*in:', 'ADFC-Mitglied:', values.mitglied);
     pdfDataBox(PAGEWIDTH, 'Nachname, Vorname:', `${values.nachname}, ${values.vorname}`);
     pdfDataBox(PAGEWIDTH, 'Anschrift:', `${values.strasse} ${values.hausnr}, ${values.ort}`);
@@ -554,10 +554,6 @@ export async function buildPdf(
       'Schaltung:',
       (values.anzGaenge ? `${values.anzGaenge} Gang ` : '') + values.schaltung,
     );
-    pdfDataBoxHeader(148, 'Erwerb:', 'Kaufbeleg:', values.beleg);
-    pdfDataBox(PAGEWIDTH * 0.4, 'Verkäufer:', values.verkaeufer);
-    pdfDataBox(PAGEWIDTH * 0.45, 'Ort:', values.kaufOrt);
-    pdfDataBox(PAGEWIDTH * 0.15, 'Datum:', kaufDatumDisplayYmd(values.kaufDatum));
 
     // legal texts (verbatim — including the double space after "dass")
     justifiedText(

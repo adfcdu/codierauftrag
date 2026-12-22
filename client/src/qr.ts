@@ -22,12 +22,9 @@ const TEXT_FIELDS = [
   'anzGaenge',
   'rahmenNr',
   'nrPos',
-  'verkaeufer',
-  'kaufOrt',
-  'kaufDatum',
 ] as const;
 
-const CHECKBOXES = ['mitglied', 'ebike', 'carbonRahmen', 'akku', 'beleg'] as const;
+const CHECKBOXES = ['mitglied', 'ebike', 'carbonRahmen', 'akku'] as const;
 
 /** Build the URL fragment `#v={version}&{field}={value}&…` for the given values. */
 export function encodeFragment(values: Partial<FormValues>): string {
@@ -48,20 +45,13 @@ export function encodeUrl(baseUrl: string, values: Partial<FormValues>): string 
   return baseUrl + encodeFragment(values);
 }
 
-function normalizeKaufDatum(value: string): string {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
-  const m = value.match(/^(\d{2})\.(\d{2})\.(\d{4})$/);
-  if (m) return `${m[3]}-${m[2]}-${m[1]}`;
-  return value;
-}
-
 function fromParams(params: URLSearchParams): Partial<FormValues> | null {
   const out: Partial<FormValues> & Record<string, unknown> = {};
   let any = false;
   for (const id of TEXT_FIELDS) {
     const value = params.get(id);
     if (value !== null) {
-      out[id] = id === 'kaufDatum' ? normalizeKaufDatum(value) : value;
+      out[id] = value;
       any = true;
     }
   }
@@ -77,8 +67,9 @@ function fromParams(params: URLSearchParams): Partial<FormValues> | null {
 
 /**
  * Decode the current location: fragment format if the hash carries a `v=` marker,
- * else the older query-param format (`+` → space, checkboxes by presence,
- * `kaufDatum` as Y-m-d or d.m.Y; raw non-percent-encoded umlauts tolerated).
+ * else the older query-param format (`+` → space, checkboxes by presence; raw
+ * non-percent-encoded umlauts tolerated). Unknown params (e.g. fields of older
+ * app versions) are ignored.
  * Returns null when the location carries no form data.
  */
 export function decodeLocation(loc: Pick<Location, 'hash' | 'search'>): Partial<FormValues> | null {

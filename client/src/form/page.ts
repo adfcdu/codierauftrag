@@ -8,7 +8,6 @@ import type { AppConfig } from '../configTypes.js';
 import { errorMailHref } from '../errorMail.js';
 import { readForm } from '../values.js';
 import { attachCombobox, syncComboArrows } from './combobox.js';
-import { attachDatePicker } from './datepicker.js';
 
 export const TYP_LIST = [
   'Citybike',
@@ -60,8 +59,6 @@ export const MAX_LENGTHS: Record<string, number> = {
   modell: 40,
   farbe: 30,
   rahmenNr: 20,
-  verkaeufer: 40,
-  kaufOrt: 40,
   typ: 30,
   art: 30,
   schaltung: 30,
@@ -88,7 +85,6 @@ function textField(
     required?: boolean;
     maxlength?: number;
     list?: string;
-    date?: boolean;
   },
 ): HTMLDivElement {
   const wrap = el(doc, 'div', 'input-text');
@@ -112,19 +108,7 @@ function textField(
     // kanonischen Namen aus der Liste).
     input.autocomplete = 'off';
   }
-  if (opts.date) {
-    // Eigenes Textfeld statt <input type="date">: Safaris segmentierte
-    // Date-Inputs zerlegen getippte Jahre (bekannter WebKit-Fehler:
-    // „2016“ wird zu „0006“) und sind aus JS nicht zugreifbar. Auswertung
-    // und Schranken übernimmt parseKaufDatum (values.ts).
-    input.type = 'text';
-    input.inputMode = 'numeric';
-    input.maxLength = 10;
-    input.placeholder = 'TT.MM.JJJJ';
-    input.autocomplete = 'off';
-  } else {
-    input.type = 'text';
-  }
+  input.type = 'text';
   if (opts.list) {
     // Eigene Combobox (combobox.ts): Pfeil IM Feld, eine gemeinsame Liste
     // für Tippen (Filter) und Pfeil-Klick (alle Werte)
@@ -132,13 +116,6 @@ function textField(
     combo.append(input);
     wrap.append(combo);
     attachCombobox(doc, input);
-  } else if (opts.date) {
-    // Eigene Kalenderkarte (datepicker.ts) — gleiche Bauweise wie die
-    // Combobox: Symbol im Feld, Popup-Karte darunter
-    const combo = el(doc, 'div', 'combo');
-    combo.append(input);
-    wrap.append(combo);
-    attachDatePicker(doc, input);
   } else {
     wrap.append(input);
   }
@@ -543,20 +520,10 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
     // Zeilengrenze, die Radtyp-Zeile ist mit dem Toggle jetzt voll)
     rowStart(textField(doc, { id: 'schaltung', label: 'Schaltung', maxlength: MAX_LENGTHS['schaltung']!, list: 'dl-schaltung' })),
     anzGaenge,
-    // Zeile: Rahmennummer | Position Rahmennummer | Kaufdatum
+    // Zeile: Rahmennummer | Position Rahmennummer
     // (row-start: Schaltung-Zeile hat nur 2 Felder)
     rowStart(textField(doc, { id: 'rahmenNr', label: 'Rahmennummer', maxlength: MAX_LENGTHS['rahmenNr']! })),
     textField(doc, { id: 'nrPos', label: 'Position Rahmennummer', maxlength: MAX_LENGTHS['nrPos']!, list: 'dl-nrpos' }),
-    (() => {
-      const field = textField(doc, { id: 'kaufDatum', label: 'Kaufdatum', date: true });
-      field.classList.remove('input-text');
-      field.classList.add('input-date');
-      return field;
-    })(),
-    // Zeile: Verkäufer | Kaufort | Kaufbeleg vorhanden (folgt auf eine volle Zeile)
-    textField(doc, { id: 'verkaeufer', label: 'Verkäufer', maxlength: MAX_LENGTHS['verkaeufer']! }),
-    textField(doc, { id: 'kaufOrt', label: 'Kaufort', maxlength: MAX_LENGTHS['kaufOrt']! }),
-    checkboxField(doc, 'beleg', 'Kaufbeleg vorhanden'),
   );
 
   const genPdf = el(doc, 'button') as HTMLButtonElement;
