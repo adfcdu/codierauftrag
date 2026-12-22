@@ -258,11 +258,14 @@ für ein einseitiges Formular. Es ist vollständig reaktiv:
   letzten Zeile fügt eine weitere hinzu (ab dem Limit deaktiviert), das **−**
   entfernt Zeilen ab der zweiten wieder. Die Zeilen sind `display:contents`-
   Wrapper, deren Zellen direkt im Formular-Grid liegen und mit den Spalten
-  darüber fluchten. Im PDF erscheint jede ausgefüllte Zeile als eigene
-  Vollbreiten-Box „Rahmennummer (Anbringung)“ unter den Fahrrad-Daten
-  (Zeilenordnung dort: Marke/Modell/Farbe → Typ/Bauart/Schaltung →
-  Rahmennummern); ganz leere Zeilen werden weder gedruckt noch in den
-  Fehlerbericht aufgenommen. Der Rechtstext im PDF bleibt bei seiner festen
+  darüber fluchten. Im PDF erscheinen die ausgefüllten Zeilen in EINER
+  gemeinsamen Vollbreiten-Box „Rahmennummer (Anbringung)“ unter den
+  Fahrrad-Daten (Zeilenordnung dort: Marke/Modell/Farbe → Typ/Bauart/
+  Schaltung → Rahmennummern), die mit jeder weiteren Zeile um eine
+  Datenbox-Höhe nach unten wächst — Label einmal oben, je Zeile ein Wert
+  bottom-bündig (`pdfRahmennummerBox` in `client/src/pdf/pdf.ts`); ganz
+  leere Zeilen werden weder gedruckt noch in den Fehlerbericht
+  aufgenommen. Der Rechtstext im PDF bleibt bei seiner festen
   Position, solange die Datenboxen reichen, und rückt bei Bedarf mit
   (adaptive Position über `legalShift` in `client/src/pdf/pdf.ts`).
 - **Live-Preiszeile** (``Codiergebühr: Fahrrad (Nadelmarkierung) + Akku (2 Sicherheitsetiketten): 7,50 € (Mitglied)``),

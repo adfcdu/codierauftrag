@@ -6,7 +6,7 @@
 
 import { jsPDF } from 'jspdf';
 import type { AppConfig } from '../configTypes.js';
-import type { FormValues, StreetcodeState } from '../values.js';
+import type { FormValues, RahmennummerEntry, StreetcodeState } from '../values.js';
 import {
   barCodeTextAndLabel,
   einParts,
@@ -419,6 +419,47 @@ export async function buildPdf(
     cursor = { x: x + width, y };
   }
 
+  /**
+   * Rahmennummer-Block: EINE Box über die volle Zeilenbreite, die mit jeder
+   * weiteren Rahmennummer um eine Datenbox-Zeile (DATABOX_HEIGHT) nach unten
+   * wächst — statt je Eintrag eine neue Box zu zeichnen. Das Label steht
+   * einmal oben (Metrik wie pdfDataBox), je Eintrag ein Wert bottom-bündig
+   * in seiner eigenen Zeile; bei genau einem Eintrag ist das Bild identisch
+   * zu pdfDataBox. Cursor-Konvention wie pdfDataBox (y = Oberkante der
+   * LETZTEN Zeile), damit legalShift die Sektionsunterkante korrekt liest.
+   */
+  function pdfRahmennummerBox(entries: RahmennummerEntry[]): void {
+    if (entries.length === 0) return; // keine ausgefüllte Zeile → keine Box
+    let x = cursor.x;
+    let y = cursor.y;
+    const height = entries.length * DATABOX_HEIGHT;
+    if (x + PAGEWIDTH > RIGHT_X + 0.5) {
+      x = LEFT_X;
+      y += DATABOX_HEIGHT;
+    }
+    // ein Außenrahmen für den ganzen erweiterten Bereich — cell() mit leerem
+    // Text zeichnet nur den Rahmen, keine Innenlinien zwischen den Werten
+    cell(x, y, PAGEWIDTH, height, '', { border: true, fontSize: 11 });
+    // Label einmal oben — exakt die Metrik aus pdfDataBox
+    const labelMetrics = lineMetrics(8);
+    setFont(8, 'normal');
+    doc.text('Rahmennummer (Anbringung):', x + PAD, y + 0.7 + labelMetrics.cap + 0.51, {
+      baseline: 'alphabetic',
+    });
+    // je Eintrag ein Wert, bottom-bündig in seiner DATABOX_HEIGHT-Zeile
+    // (Baseline-Formel wie cell() mit valign 'B' und lift VALUE_LIFT)
+    setFont(11, 'normal');
+    const valueMetrics = lineMetrics(11);
+    entries.forEach((entry, i) => {
+      let text = rahmenNummerText(entry);
+      while (text && doc.getTextWidth(text) > PAGEWIDTH - 1) text = text.slice(0, -1);
+      doc.text(text, x + PAD, y + (i + 1) * DATABOX_HEIGHT - valueMetrics.desc - VALUE_LIFT, {
+        baseline: 'alphabetic',
+      });
+    });
+    cursor = { x: x + PAGEWIDTH, y: y + height - DATABOX_HEIGHT };
+  }
+
   let firstPageDrawn = false;
   function page(copyText: string, optimalLogoFontSize: number): void {
     // jsPDF starts with an empty page 1. The first page() call draws on the
@@ -572,20 +613,19 @@ export async function buildPdf(
 
     if (trailer) {
       // Anhänger-Pfad: nur die relevanten Felder — Marke, Modell, Farbe und
-      // die Rahmennummern (Anbringung), die codiert werden. Radtyp, Bauart,
-      // Schaltung/Gänge und die Pedelec/Carbon/Akku-Checkboxen entfallen.
+      // der Rahmennummer-Block (eine mitwachsende Box), die codiert werden.
+      // Radtyp, Bauart, Schaltung/Gänge und die Pedelec/Carbon/Akku-
+      // Checkboxen entfallen.
       pdfPlainHeader(118, 'Anhänger:');
       // drei gleich breite Felder über die volle Zeilenbreite — bündig mit
-      // den Rahmennummer-Zeilen darunter
+      // dem Rahmennummer-Block darunter
       pdfDataBox(PAGEWIDTH / 3, 'Marke:', values.marke);
       pdfDataBox(PAGEWIDTH / 3, 'Modell:', values.modell);
       pdfDataBox(PAGEWIDTH / 3, 'Farbe:', values.farbe);
-      for (const entry of rahmenEntries) {
-        pdfDataBox(PAGEWIDTH, 'Rahmennummer (Anbringung):', rahmenNummerText(entry));
-      }
+      pdfRahmennummerBox(rahmenEntries);
     } else {
       // Fahrrad-Pfad — Zeilenordnung: 1. Marke/Modell/Farbe, 2. Typ/Bauart/
-      // Schaltung, darunter je eine volle Zeile pro Rahmennummer (Anbringung).
+      // Schaltung, darunter der Rahmennummer-Block (eine mitwachsende Box).
       pdfDataBoxHeader(
         118,
         'Fahrrad:',
@@ -603,9 +643,7 @@ export async function buildPdf(
         'Schaltung:',
         (values.anzGaenge ? `${values.anzGaenge} Gang ` : '') + values.schaltung,
       );
-      for (const entry of rahmenEntries) {
-        pdfDataBox(PAGEWIDTH, 'Rahmennummer (Anbringung):', rahmenNummerText(entry));
-      }
+      pdfRahmennummerBox(rahmenEntries);
     }
 
     // Rechtstext in adaptiver Position: bleibt bei y=179, solange die
