@@ -48,9 +48,14 @@ Kunde dieses Formular aus:
 2. **Fahrrad oder Anhänger** — Marke, Modell, Farbe, Typ, Rahmennummern (mit
    Position; bis zu fünf Zeilen, über das **+**-Symbol erweiterbar und je Zeile
    ab der zweiten mit **−** wieder entfernbar), Gänge, E-Bike/Akku, Carbon-Rahmen.
-   Der **Anhänger-Toggle** ist unabhängig vom Radtyp: bei aktiviertem Toggle wird
-   das Radtyp-Feld deaktiviert und der eigene Anhänger-Pfad (Preis, PDF,
-   Feldsperren) gegriffen.
+   Der **Anhänger-Toggle** ist unabhängig vom Radtyp: bei aktiviertem Toggle
+   werden die Fahrrad-Felder (Radtyp, Radart, Schaltung, Gänge, Carbon-Rahmen,
+   Pedelec/E-Bike, Akku) ausgeblendet — die Einträge bleiben dabei erhalten,
+   ein versehentliches Klicken ist durch erneutes Klicken umkehrbar — und der
+   eigene Anhänger-Pfad (Preis, PDF) gegriffen. Verarbeitet werden die
+   ausgeblendeten Werte nicht mehr: `readForm` maskiert sie ab dem Snapshot
+   (`maskTrailerIrrelevantFields` in `client/src/values.ts`), sodass Preis,
+   PDF, QR-Code, EIN und Fehler-Mail sie nicht sehen.
 
 Während der Eingabe löst das Formular **Ort** und **Straße** im Hintergrund gegen
 das ADFC-Straßen-Code-Verzeichnis (den ADFC-„Code-Server“) auf und setzt die **EIN**
@@ -165,7 +170,9 @@ ausschließlich im Browser der Besucher*in verarbeitet:
   positionsweise zugeordnet); ältere Links mit genau einem Paar dekodieren zu
   einer Zeile. (Für die Kompatibilität mit älteren URLs versteht der Decoder
   zusätzlich Query-Parameter-URLs; ein altes `typ=Anhänger` wird auf den
-  Anhänger-Toggle gemappt.)
+  Anhänger-Toggle gemappt. Bei aktiviertem Anhänger-Toggle kodiert der QR-Code
+  die ausgeblendeten Fahrrad-Felder nicht mit — sie sind ab `readForm`
+  maskiert, siehe oben.)
 
 **Was diesen Server erreicht** — genau die getippten Ort- und Straße-Zeichenketten
 (je max. 100 Zeichen; bei Follow-ups zusätzlich der öffentliche AGS-Schlüssel) und

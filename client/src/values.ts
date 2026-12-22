@@ -105,7 +105,34 @@ export function readForm(doc: Document): FormValues {
     values[id] = (doc.getElementById(id) as HTMLInputElement | null)?.checked ?? false;
   }
   values.rahmenNummern = readRahmenNummern(doc);
-  return values;
+  // Anhänger aktiv: die Fahrrad-Felder sind im Formular nur ausgeblendet —
+  // ihre Einträge bleiben im DOM erhalten (ein versehentlich aktivierter
+  // Toggle bleibt durch erneutes Klicken umkehrbar), ab diesem Snapshot
+  // werden sie aber nicht mehr verarbeitet (Preis, PDF, QR, EIN, Fehler-Mail).
+  return maskTrailerIrrelevantFields(values);
+}
+
+/**
+ * Snapshot with the fields a trailer does not have neutralized. The form
+ * only HIDES those fields while the Anhänger toggle is active — the DOM
+ * keeps the entries so an accidental toggle stays reversible — but no
+ * consumer may process them: price, PDF, QR, EIN box and the error mail all
+ * read through readForm, which applies this mask. computePrice and
+ * carbonWarningText keep their own !anhaenger guards as defense in depth
+ * for hand-built snapshots (tests) that bypass readForm.
+ */
+export function maskTrailerIrrelevantFields(values: FormValues): FormValues {
+  if (!values.anhaenger) return values;
+  return {
+    ...values,
+    typ: '',
+    art: '',
+    schaltung: '',
+    anzGaenge: '',
+    ebike: false,
+    carbonRahmen: false,
+    akku: false,
+  };
 }
 
 export function hasAnyInput(values: FormValues): boolean {
@@ -239,9 +266,13 @@ export function isTrailer(typ: string): boolean {
 /**
  * Which fields of the Fahrrad/Anhänger section apply: a trailer (anhaenger
  * toggle) has neither a Radtyp, a Pedelec drive, a carbon frame nor an Akku —
- * and neither a Radart, a Schaltung nor Gänge. Those fields are disabled for
- * a trailer (dom.ts → syncBikeFields; the Radtyp keeps its value, the other
- * fields are emptied); „Akku codieren“ additionally requires a Pedelec/E-Bike.
+ * and neither a Radart, a Schaltung nor Gänge. While the toggle is active the
+ * form hides those fields without clearing them (dom.ts → syncBikeFields;
+ * entries stay in the DOM so an accidental toggle stays reversible) and
+ * readForm masks them out of every snapshot (maskTrailerIrrelevantFields) —
+ * price, PDF, QR, EIN and the error mail never process them. „Akku codieren“
+ * additionally requires a Pedelec/E-Bike: without one it stays visible but
+ * is disabled and cleared.
  */
 export function fieldAvailability(
   anhaenger: boolean,
@@ -327,12 +358,13 @@ export function computePrice(values: FormValues): PriceInfo {
   // Carbon frame coding = a label instead of the engraved frame: the label
   // costs the sticker base price as the bike base charge — not a surcharge
   // on top of the regular bike fee. The Akku surcharge still applies.
-  // Suppressed entirely when the Carbon-Rahmen toggle is disabled (ZEIGE_CARBONRAHMEN=false) —
-  // also covers QR-prefilled values, which bypass the hidden form field.
+  // Suppressed entirely when the Carbon-Rahmen toggle is disabled (ZEIGE_CARBONRAHMEN=false)
+  // and for a trailer — readForm masks the value, this guard additionally
+  // covers hand-built snapshots (tests) that bypass readForm.
   const carbon = CONFIG.zeigeCarbonRahmen && values.carbonRahmen && !trailer;
-  // A trailer has no Akku either — the toggle is disabled for a trailer
-  // (form/dom.ts → syncBikeFields); the guard keeps QR-prefilled values,
-  // which bypass the disabled form field, out of the price as well.
+  // A trailer has no Akku either — readForm masks the toggle for a trailer
+  // (form/dom.ts → syncBikeFields hides it); the guard keeps hand-built
+  // snapshots out of the price as well.
   const akku = values.akku && !trailer;
   const base = trailer
     ? member
@@ -385,7 +417,7 @@ export const CARBON_WARNING_TEXT =
 /**
  * The carbon warning for the PDF, or '' when no carbon frame is coded. Same
  * condition as the price: suppressed when ZEIGE_CARBONRAHMEN=false and for a
- * trailer (QR-prefilled values bypass the disabled form field).
+ * trailer (readForm masks the value; the guard covers hand-built snapshots).
  */
 export function carbonWarningText(config: AppConfig, values: FormValues): string {
   const carbon = config.zeigeCarbonRahmen && values.carbonRahmen && !values.anhaenger;

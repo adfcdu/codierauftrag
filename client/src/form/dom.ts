@@ -51,32 +51,51 @@ export function setBusy(doc: Document, fieldId: 'ort' | 'strasse', busy: boolean
 }
 
 /** Felder des Abschnitts „Fahrrad/Anhänger“ hängen am Anhänger-Toggle und
- *  voneinander ab (values.ts → fieldAvailability): bei aktiviertem Toggle
- *  wird das Radtyp-Feld deaktiviert (ausgegraut, Wert bleibt erhalten) und
- *  Carbon-Rahmen, Pedelec/E-Bike sowie Akku codieren ebenfalls — ein
- *  Anhänger hat weder Radtyp noch Pedelec-Antrieb. Radart, Schaltung und
- *  Anzahl Gänge werden zusätzlich geleert — ein Anhänger hat weder Schaltung
- *  noch Gänge. „Akku codieren“ setzt außerdem ein Pedelec/E-Bike voraus.
- *  Gesetzte Häkchen werden entfernt, sonst bliebe der Akku-Aufpreis oder
- *  eine Etiketten-Codierung in Preis und PDF stehen, ohne dass der Nutzer
- *  sie noch abwählen könnte. No-op für Felder, die per Konfiguration fehlen
+ *  voneinander ab (values.ts → fieldAvailability): bei aktiviertem
+ *  Anhänger-Toggle werden die Fahrrad-Felder (Radtyp, Radart, Schaltung,
+ *  Anzahl Gänge, Carbon-Rahmen, Pedelec/E-Bike, Akku codieren) ausgeblendet —
+ *  nicht geleert: die Einträge bleiben im DOM erhalten, damit ein
+ *  versehentlich aktivierter Toggle durch erneutes Klicken rückgängig
+ *  gemacht werden kann. Verarbeitet werden die Werte ab values.ts →
+ *  readForm nicht mehr (maskTrailerIrrelevantFields): Preis, PDF, QR,
+ *  EIN-Box und Fehler-Mail sehen sie neutralisiert. „Akku codieren“ setzt
+ *  außerhalb des Anhänger-Falls ein Pedelec/E-Bike voraus — ohne E-Bike
+ *  bleibt der Toggle sichtbar, wird aber deaktiviert und geleert, damit
+ *  kein Akku-Aufpreis stehen bleibt, den der Nutzer nicht abwählen könnte.
+ *  No-op für Felder, die per Konfiguration fehlen
  *  (ZEIGE_AKKU/ZEIGE_CARBONRAHMEN = false). */
 export function syncBikeFields(doc: Document): void {
   // Der Anhänger-Toggle ist die einzige Quelle (values.anhaenger) — hier nur
   // lesen, nie spiegeln: der Toggle selbst (resolve.ts) und QR-Prefill setzen
   // ihn, alles Weitere hängt an fieldAvailability.
-  const anhaenger = doc.getElementById('anhaenger') as HTMLInputElement | null;
-  const ebike = doc.getElementById('ebike') as HTMLInputElement | null;
-  const allowed = fieldAvailability(anhaenger?.checked ?? false, ebike?.checked ?? false);
-  // Radtyp deaktivieren, aber nicht leeren — der eingegebene Typ bleibt
-  // erhalten und ist beim Abschalten des Toggles wieder da.
-  setTextEnabledKeepValue(doc, 'typ', allowed.typ);
-  setToggleEnabled(doc, 'carbonRahmen', allowed.carbonRahmen);
-  setToggleEnabled(doc, 'ebike', allowed.ebike);
-  setToggleEnabled(doc, 'akku', allowed.akku);
-  setTextEnabled(doc, 'art', allowed.art);
-  setTextEnabled(doc, 'schaltung', allowed.schaltung);
-  setTextEnabled(doc, 'anzGaenge', allowed.anzGaenge);
+  const anhaenger = (doc.getElementById('anhaenger') as HTMLInputElement | null)?.checked ?? false;
+  const ebike = (doc.getElementById('ebike') as HTMLInputElement | null)?.checked ?? false;
+  const allowed = fieldAvailability(anhaenger, ebike);
+  // Anhänger aktiv → Fahrrad-Felder ausblenden (Werte bleiben erhalten),
+  // inaktiv → einblenden. Das Ausblenden folgt allein dem Anhänger-Toggle:
+  // „Akku codieren“ bleibt ohne E-Bike sichtbar, nur deaktiviert (unten).
+  setFieldHidden(doc, 'typ', !allowed.typ);
+  setFieldHidden(doc, 'art', !allowed.art);
+  setFieldHidden(doc, 'schaltung', !allowed.schaltung);
+  setFieldHidden(doc, 'anzGaenge', !allowed.anzGaenge);
+  setFieldHidden(doc, 'carbonRahmen', !allowed.carbonRahmen);
+  setFieldHidden(doc, 'ebike', !allowed.ebike);
+  setFieldHidden(doc, 'akku', anhaenger);
+  // Ohne Anhänger: „Akku codieren“ setzt ein Pedelec/E-Bike voraus — ohne
+  // E-Bike wird der Toggle deaktiviert und geleert (Aufpreis darf nicht
+  // stehen bleiben).
+  if (!anhaenger) setToggleEnabled(doc, 'akku', allowed.akku);
+}
+
+/** Feld ausblenden/einblenden, ohne den Wert anzufassen (Anhänger-Toggle):
+ *  der Container verschwindet per CSS-Klasse aus dem Raster; Textfelder
+ *  werden zusätzlich über setComboEnabled gesperrt — das schließt eine
+ *  ggf. offene Vorschlagsliste zusammen mit dem Feld. */
+function setFieldHidden(doc: Document, id: string, hidden: boolean): void {
+  const input = doc.getElementById(id) as HTMLInputElement | null;
+  if (!input) return; // per Konfiguration nicht vorhanden
+  input.closest('.input-text, .input-check')?.classList.toggle('field-hidden', hidden);
+  if (input.closest('.input-text')) setComboEnabled(input, !hidden);
 }
 
 function setToggleEnabled(doc: Document, id: string, enabled: boolean): void {
@@ -85,24 +104,6 @@ function setToggleEnabled(doc: Document, id: string, enabled: boolean): void {
   input.disabled = !enabled;
   if (!enabled) input.checked = false;
   input.closest('.input-check')?.classList.toggle('disabled', !enabled);
-}
-
-function setTextEnabled(doc: Document, id: string, enabled: boolean): void {
-  const input = doc.getElementById(id) as HTMLInputElement | null;
-  if (!input) return;
-  setComboEnabled(input, enabled); // sperrt Input + Combo-Pfeil, schließt die Liste
-  if (!enabled) input.value = '';
-  input.closest('.input-text')?.classList.toggle('disabled', !enabled);
-}
-
-/** Wie setTextEnabled, aber ohne das Feld zu leeren (Radtyp beim
- *  Anhänger-Toggle): sperrt Input + Combo-Pfeil und graut aus, der
- *  eingegebene Wert bleibt erhalten. */
-function setTextEnabledKeepValue(doc: Document, id: string, enabled: boolean): void {
-  const input = doc.getElementById(id) as HTMLInputElement | null;
-  if (!input) return;
-  setComboEnabled(input, enabled);
-  input.closest('.input-text')?.classList.toggle('disabled', !enabled);
 }
 
 /** Live price line — no-op when zeigePreise=false (element absent). */

@@ -1218,28 +1218,14 @@ label.toggle input:focus-visible {
 .input-check.disabled label.toggle input::after {
     box-shadow: none;
 }
-/* Deaktivierte Textfelder (Radart, Schaltung, Anzahl Gänge bei Radtyp
-   „Anhänger“): Label und Feld ausgegraut, kein Hover-Blau und kein Zeiger —
-   die Felder bleiben sichtbar, damit das Raster nicht springt. */
-.input-text.disabled label {
-    color: var(--color-medium);
-}
-.input-text.disabled > input,
-.input-text.disabled .combo input,
-.input-text.disabled > input:hover,
-.input-text.disabled .combo input:hover {
-    background-color: #dcdde0;
-    border-color: var(--color-medium);
-    box-shadow: none;
-    cursor: default;
-}
-.input-text.disabled .combo-arrow,
-.input-text.disabled .combo-arrow:hover {
-    background-color: transparent;
-    cursor: default;
-}
-.input-text.disabled .combo-arrow svg {
-    opacity: 0.4;
+/* Ausgeblendete Felder (Fahrrad-Felder bei aktiviertem Anhänger-Toggle):
+   der Container verschwindet komplett aus dem Raster. Die Eingaben bleiben
+   im DOM erhalten (ein versehentlich aktivierter Toggle bleibt durch
+   erneutes Klicken umkehrbar) und werden ab values.ts → readForm nicht
+   mehr verarbeitet (maskTrailerIrrelevantFields). */
+.input-text.field-hidden,
+.input-check.field-hidden {
+    display: none;
 }
 .validation-msg {
     /* schwebt im row-gap unter dem Feld: top 100% + 1px setzt sie direkt
