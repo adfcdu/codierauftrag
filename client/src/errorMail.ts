@@ -7,6 +7,7 @@
  */
 
 import { CONFIG } from './configTypes.js';
+import { filledRahmenNummern, rahmenNummerText } from './values.js';
 import type { FormValues } from './values.js';
 
 export interface ErrorMailContext {
@@ -19,7 +20,8 @@ export interface ErrorMailContext {
 }
 
 /** Text fields in the draft, in form order. Vorname, Nachname and Hausnummer
- *  are deliberately absent: the report must not carry the person's identity. */
+ *  are deliberately absent: the report must not carry the person's identity.
+ *  The frame-number rows are dynamic and are appended separately below. */
 const TEXT_ROWS: ReadonlyArray<readonly [keyof FormValues, string]> = [
   ['ort', 'Ort'],
   ['strasse', 'Straße'],
@@ -30,8 +32,6 @@ const TEXT_ROWS: ReadonlyArray<readonly [keyof FormValues, string]> = [
   ['art', 'Radart'],
   ['schaltung', 'Schaltung'],
   ['anzGaenge', 'Anzahl Gänge'],
-  ['rahmenNr', 'Rahmennummer'],
-  ['nrPos', 'Position Rahmennummer'],
 ];
 
 /** Toggles in the draft, in form order. */
@@ -58,6 +58,18 @@ export function buildErrorMailBody(values: FormValues, ctx: ErrorMailContext): s
     const raw = values[key];
     const text = typeof raw === 'string' ? raw.trim() : '';
     lines.push(`${label}: ${text === '' ? '(leer)' : text}`);
+  }
+  // Rahmennummer-Zeilen: eine Zeile je Eintrag mit Inhalt („R-12345
+  // (Sattelrohr)“), bei mehreren Einträgen nummeriert; ganz leere Zeilen
+  // entfallen. Ohne jeden Eintrag eine einzelne „(leer)“-Zeile.
+  const rahmen = filledRahmenNummern(values);
+  if (rahmen.length === 0) {
+    lines.push('Rahmennummer: (leer)');
+  } else {
+    rahmen.forEach((entry, i) => {
+      const label = rahmen.length > 1 ? `Rahmennummer ${i + 1}` : 'Rahmennummer';
+      lines.push(`${label}: ${rahmenNummerText(entry)}`);
+    });
   }
   for (const [key, label] of TOGGLE_ROWS) {
     lines.push(`${label}: ${values[key] === true ? 'ja' : 'nein'}`);

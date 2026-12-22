@@ -51,8 +51,7 @@ describe('decodeLocation — current fragment format round-trip', () => {
       art: 'Damenrad',
       schaltung: 'Kette',
       anzGaenge: '21',
-      rahmenNr: 'R-12345',
-      nrPos: 'Sattelrohr',
+      rahmenNummern: [{ rahmenNr: 'R-12345', nrPos: 'Sattelrohr' }],
       mitglied: true,
       akku: true,
     };
@@ -69,11 +68,60 @@ describe('decodeLocation — current fragment format round-trip', () => {
       art: 'Damenrad',
       schaltung: 'Kette',
       anzGaenge: '21',
-      rahmenNr: 'R-12345',
-      nrPos: 'Sattelrohr',
+      rahmenNummern: [{ rahmenNr: 'R-12345', nrPos: 'Sattelrohr' }],
       mitglied: true,
       akku: true,
     });
+  });
+
+  it('round-trips multiple frame-number rows including an empty middle row', () => {
+    const values: Partial<FormValues> = {
+      rahmenNummern: [
+        { rahmenNr: 'R-1', nrPos: 'Sattelrohr' },
+        { rahmenNr: '', nrPos: '' },
+        { rahmenNr: 'R-3', nrPos: '' },
+      ],
+    };
+    const fragment = encodeFragment(values);
+    // repeated params, both values per row — also the empty ones
+    expect(fragment).toContain('rahmenNr=R-1&nrPos=Sattelrohr');
+    expect(fragment).toContain('rahmenNr=&nrPos=');
+    expect(fragment).toContain('rahmenNr=R-3&nrPos=');
+    expect(decodeLocation(loc('', fragment))).toEqual({
+      vorname: '',
+      nachname: '',
+      ort: '',
+      strasse: '',
+      hausnr: '',
+      marke: '',
+      modell: '',
+      farbe: '',
+      typ: '',
+      art: '',
+      schaltung: '',
+      anzGaenge: '',
+      rahmenNummern: [
+        { rahmenNr: 'R-1', nrPos: 'Sattelrohr' },
+        { rahmenNr: '', nrPos: '' },
+        { rahmenNr: 'R-3', nrPos: '' },
+      ],
+    });
+  });
+
+  it('zips repeated params row-wise — both values per row, empty ones included', () => {
+    // Vertrag des Encoders: je Zeile ein rahmenNr/nrPos-Paar, leere Werte
+    // werden mitgeschrieben — so bleiben die Paare positionsweise aligned.
+    const decoded = decodeLocation(
+      loc(
+        '',
+        '#v=1.0.8&rahmenNr=R-1&nrPos=Sattelrohr&rahmenNr=R-2&nrPos=&rahmenNr=&nrPos=Steuerrohr',
+      ),
+    );
+    expect(decoded?.rahmenNummern).toEqual([
+      { rahmenNr: 'R-1', nrPos: 'Sattelrohr' },
+      { rahmenNr: 'R-2', nrPos: '' },
+      { rahmenNr: '', nrPos: 'Steuerrohr' },
+    ]);
   });
 
   it('round-trips the anhaenger toggle while typ stays empty', () => {
@@ -90,8 +138,6 @@ describe('decodeLocation — current fragment format round-trip', () => {
       art: '',
       schaltung: '',
       anzGaenge: '',
-      rahmenNr: '',
-      nrPos: '',
       anhaenger: true,
     });
   });
@@ -120,8 +166,7 @@ describe('decodeLocation — legacy query-param URLs', () => {
       art: 'Damenrad',
       schaltung: 'Kette',
       anzGaenge: '21',
-      rahmenNr: 'R-12345',
-      nrPos: 'Sattelrohr',
+      rahmenNummern: [{ rahmenNr: 'R-12345', nrPos: 'Sattelrohr' }],
       mitglied: true,
       akku: true,
       anhaenger: true,

@@ -34,7 +34,7 @@ function values(overrides: Partial<FormValues> = {}): FormValues {
   return {
     vorname: '', nachname: '', ort: '', strasse: '', hausnr: '91',
     marke: '', modell: '', farbe: '', typ: '', art: '', schaltung: '',
-    anzGaenge: '', rahmenNr: '', nrPos: '',
+    anzGaenge: '', rahmenNummern: [],
     mitglied: false, ebike: false, carbonRahmen: false,
     akku: false, anhaenger: false, ...overrides,
   } as FormValues;

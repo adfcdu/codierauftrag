@@ -45,10 +45,12 @@ Kunde dieses Formular aus:
 
 1. **Eigentümer*in und Adresse** — Vor- und Nachname, Mitgliedschaft, Ort, Straße,
    Hausnummer.
-2. **Fahrrad oder Anhänger** — Marke, Modell, Farbe, Typ, Rahmennummer (und deren
-   Position), Gänge, E-Bike/Akku, Carbon-Rahmen. Der **Anhänger-Toggle** ist
-   unabhängig vom Radtyp: bei aktiviertem Toggle wird das Radtyp-Feld
-   deaktiviert und der eigene Anhänger-Pfad (Preis, PDF, Feldsperren) gegriffen.
+2. **Fahrrad oder Anhänger** — Marke, Modell, Farbe, Typ, Rahmennummern (mit
+   Position; bis zu drei Zeilen, über das **+**-Symbol erweiterbar und je Zeile
+   ab der zweiten mit **−** wieder entfernbar), Gänge, E-Bike/Akku, Carbon-Rahmen.
+   Der **Anhänger-Toggle** ist unabhängig vom Radtyp: bei aktiviertem Toggle wird
+   das Radtyp-Feld deaktiviert und der eigene Anhänger-Pfad (Preis, PDF,
+   Feldsperren) gegriffen.
 
 Während der Eingabe löst das Formular **Ort** und **Straße** im Hintergrund gegen
 das ADFC-Straßen-Code-Verzeichnis (den ADFC-„Code-Server“) auf und setzt die **EIN**
@@ -141,8 +143,8 @@ Das ist der Kern des Projekts. Diese Fakten sind die Grundlage der mitgelieferte
 Datenschutzerklärung
 ([`client/public/impressum_datenschutz.html`](client/public/impressum_datenschutz.html)):
 
-**Was niemals einen Server erreicht** — alle 18 Formularwerte (Name, Anschrift mit
-Hausnummer, Fahrraddaten inkl. Rahmennummer), die EIN und das PDF werden
+**Was niemals einen Server erreicht** — alle Formularwerte (Name, Anschrift mit
+Hausnummer, Fahrraddaten inkl. Rahmennummern), die EIN und das PDF werden
 ausschließlich im Browser der Besucher*in verarbeitet:
 
 - Das Formular-Element hat **kein `action`, kein `method`** — es kann gar nichts
@@ -156,11 +158,14 @@ ausschließlich im Browser der Besucher*in verarbeitet:
   nichts als Ort und Straße; Details im Block „Was an den Dritten geht“ unten.)
 - Das PDF entsteht im Browser und landet direkt im Download-Ordner.
 - Der QR-Code auf dem PDF (für das erneute Aufrufen des Formulars ohne Neuetippen)
-  kodiert alle 19 Werte im **URL-Fragment** (`#v=…`) — Browser übertragen Fragmente
-  nie, auch das Scannen des QR-Codes sendet keine Daten über das Netz. (Für die
-  Kompatibilität mit älteren URLs versteht der Decoder zusätzlich
-  Query-Parameter-URLs; ein altes `typ=Anhänger` wird auf den Anhänger-Toggle
-  gemappt.)
+  kodiert alle Formularwerte im **URL-Fragment** (`#v=…`) — Browser übertragen
+  Fragmente nie, auch das Scannen des QR-Codes sendet keine Daten über das Netz.
+  Die Rahmennummer-Zeilen stehen als wiederholte `rahmenNr`/`nrPos`-Parameter-
+  Paare im Fragment (beide Werte je Zeile, auch leere — so bleiben die Paare
+  positionsweise zugeordnet); ältere Links mit genau einem Paar dekodieren zu
+  einer Zeile. (Für die Kompatibilität mit älteren URLs versteht der Decoder
+  zusätzlich Query-Parameter-URLs; ein altes `typ=Anhänger` wird auf den
+  Anhänger-Toggle gemappt.)
 
 **Was diesen Server erreicht** — genau die getippten Ort- und Straße-Zeichenketten
 (je max. 100 Zeichen; bei Follow-ups zusätzlich der öffentliche AGS-Schlüssel) und
@@ -248,6 +253,18 @@ für ein einseitiges Formular. Es ist vollständig reaktiv:
 - **QR-Neuladen mit Auto-Resolve**: Das Öffnen einer PDF-QR-URL füllt das gesamte
   Formular beim Laden vor, validiert es, füllt die EIN-Box und aktiviert die
   Schaltfläche — ganz ohne Klicks.
+- **Mehrere Rahmennummern**: Der Rahmennummer-Block besteht aus bis zu drei
+  dynamischen Zeilen „Rahmennummer | Position Rahmennummer“ — das **+** in der
+  letzten Zeile fügt eine weitere hinzu (ab dem Limit deaktiviert), das **−**
+  entfernt Zeilen ab der zweiten wieder. Die Zeilen sind `display:contents`-
+  Wrapper, deren Zellen direkt im Formular-Grid liegen und mit den Spalten
+  darüber fluchten. Im PDF erscheint jede ausgefüllte Zeile als eigene
+  Vollbreiten-Box „Rahmennummer (Anbringung)“ unter den Fahrrad-Daten
+  (Zeilenordnung dort: Marke/Modell/Farbe → Typ/Bauart/Schaltung →
+  Rahmennummern); ganz leere Zeilen werden weder gedruckt noch in den
+  Fehlerbericht aufgenommen. Der Rechtstext im PDF bleibt bei seiner festen
+  Position, solange die Datenboxen reichen, und rückt bei Bedarf mit
+  (adaptive Position über `legalShift` in `client/src/pdf/pdf.ts`).
 - **Live-Preiszeile** (``Codiergebühr: Fahrrad (Nadelmarkierung) + Akku (2 Sicherheitsetiketten): 7,50 € (Mitglied)``),
   deutsche Formatierung über `Intl.NumberFormat('de-DE')`, bei jeder relevanten
   Änderung neu berechnet. Die Zeile nennt das Codierverfahren: Aluminium- und

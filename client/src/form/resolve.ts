@@ -7,7 +7,7 @@ import {
   readForm,
   validateField,
 } from '../values.js';
-import type { FormValues, StreetcodeState } from '../values.js';
+import type { FormValues, RahmennummerEntry, StreetcodeState } from '../values.js';
 import { CONFIG } from '../configTypes.js';
 import { updateErrorMailLink } from '../errorMail.js';
 import {
@@ -194,8 +194,6 @@ export function wireForm(
     'art',
     'schaltung',
     'anzGaenge',
-    'rahmenNr',
-    'nrPos',
   ]) {
     wireField(id);
   }
@@ -203,6 +201,32 @@ export function wireForm(
     const input = doc.getElementById(id) as HTMLInputElement | null;
     input?.addEventListener('change', () => refreshDisplay());
   }
+
+  // Dynamische Rahmennummer-Zeilen (page.ts → BuiltPage.rahmennummern): Die
+  // Zeilen existieren zur Wire-Zeit teils erst zur Laufzeit, daher laufen
+  // laufen Klicks auf +/− und Eingaben in den Zeilen über Delegation am
+  // Formular. Nach dem Hinzufügen wandert der Fokus in das neue Nummer-Feld,
+  // nach dem Entfernen auf den + Button der letzten Zeile (der geklickte
+  // Button wird beim Neusetzen der Aktionen ersetzt und verlöre den Fokus).
+  page.form.addEventListener('click', (e) => {
+    const target = e.target as Element | null;
+    if (target?.closest?.('.rahmennummer-add')) {
+      const row = page.rahmennummern.addRow();
+      row?.querySelector('input')?.focus();
+      refreshDisplay();
+      return;
+    }
+    const remove = target?.closest?.('.rahmennummer-remove');
+    if (remove) {
+      const row = remove.closest('.rahmennummer-row');
+      if (row) page.rahmennummern.removeRow(row as HTMLElement);
+      page.form.querySelector<HTMLButtonElement>('.rahmennummer-add')?.focus();
+      refreshDisplay();
+    }
+  });
+  page.form.addEventListener('input', (e) => {
+    if ((e.target as Element | null)?.closest?.('.rahmennummer-row')) refreshDisplay();
+  });
 
   // Codierauftrag herunterladen: lazy chunk (jsPDF + bwip-js stay out of the initial bundle).
   // While the chunk loads and the PDF is generated the button shows a busy
@@ -465,10 +489,15 @@ export function wireForm(
     },
     applyPrefill(values: Partial<FormValues>) {
       for (const [id, value] of Object.entries(values)) {
+        if (id === 'rahmenNummern') {
+          // dynamische Zeilen neu aufbauen statt ein einzelnes Input zu setzen
+          page.rahmennummern.setRows(value as RahmennummerEntry[]);
+          continue;
+        }
         const input = doc.getElementById(id) as HTMLInputElement | null;
         if (!input) continue;
         if (typeof value === 'boolean') input.checked = value;
-        else input.value = value;
+        else if (typeof value === 'string') input.value = value;
       }
       if (values.ort?.trim()) clearCitySide();
       if (values.strasse?.trim() !== undefined) clearStreetSide();

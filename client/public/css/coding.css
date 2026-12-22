@@ -846,6 +846,59 @@ form {
 form .row-start {
     grid-column: 1;
 }
+
+/* Dynamische Rahmennummer-Zeilen (page.ts → BuiltPage.rahmennummern): Der
+   Zeilen-Wrapper ist display:contents — seine drei Zellen (Rahmennummer,
+   Position, Aktionen) werden dadurch direkt Items des Formular-Grids und
+   fluchten exakt mit den Spalten darüber; der Wrapper selbst dient nur als
+   Einheit zum Hinzufügen/Entfernen ganzer Zeilen. */
+form .rahmennummer-row {
+    display: contents;
+}
+
+/* Aktionszelle in Spalte 3: Buttons unten bündig mit den Eingabefeldern
+   (gleicher Zellenrand wie .input-text, damit die 40-px-Buttons auf der
+   Input-Unterkante sitzen). Leere Aktionszellen (erste Zeile, wenn weitere
+   folgen) werden ganz entfernt — auf schmalen Screens bliebe sonst eine
+   leere Grid-Zeile mit doppeltem row-gap stehen. */
+form .rahmennummer-actions {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 3px 0.5vw;
+    min-width: 0;
+}
+form .rahmennummer-actions:empty {
+    display: none;
+}
+
+/* +/−-Buttons: kleines Quadrat in Eingabefeld-Höhe. Die Selektoren sind
+   bewußt spezifischer als `form button` (oranger Download-Button), dessen
+   Descendant-Regeln sonst auch hier griffen (margin, padding, Orange). */
+form .rahmennummer-actions button {
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--adfc-blue);
+    border-radius: 6px;
+    background-color: #fff;
+    color: var(--adfc-blue);
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+}
+form .rahmennummer-actions button:hover:not([disabled]) {
+    background-color: var(--adfc-blue);
+    color: #fff;
+    text-decoration: none;
+}
+form .rahmennummer-actions button[disabled] {
+    border-color: var(--color-medium);
+    background-color: transparent;
+    color: var(--color-medium);
+    cursor: not-allowed;
+}
 /* Überschriften spannen alle drei Spalten —
    der Button nur Spalte 1, damit die Pflichtfeld-Legende daneben passt */
 form h2 {

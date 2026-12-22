@@ -4,7 +4,7 @@
  */
 
 import { isTrailer } from './values.js';
-import type { FormValues } from './values.js';
+import type { FormValues, RahmennummerEntry } from './values.js';
 
 declare const __APP_VERSION__: string;
 
@@ -21,8 +21,6 @@ const TEXT_FIELDS = [
   'art',
   'schaltung',
   'anzGaenge',
-  'rahmenNr',
-  'nrPos',
 ] as const;
 
 const CHECKBOXES = ['mitglied', 'ebike', 'carbonRahmen', 'akku', 'anhaenger'] as const;
@@ -34,6 +32,14 @@ export function encodeFragment(values: Partial<FormValues>): string {
   for (const id of TEXT_FIELDS) {
     const value = values[id];
     params.set(id, typeof value === 'string' ? value : '');
+  }
+  // Rahmennummern als wiederholte Parameter-Paare (rahmenNr/nrPos je Zeile):
+  // beide Werte pro Zeile werden immer geschrieben — auch leere —, damit
+  // getAll beim Decodieren die Paare zeilenweise wieder zusammenführt und
+  // die Zeilenstruktur (inkl. leerer Zeilen) den Reload überlebt.
+  for (const entry of values.rahmenNummern ?? []) {
+    params.append('rahmenNr', entry.rahmenNr);
+    params.append('nrPos', entry.nrPos);
   }
   for (const id of CHECKBOXES) {
     if (values[id]) params.set(id, '1'); // absent when unchecked
@@ -62,6 +68,20 @@ function fromParams(params: URLSearchParams): Partial<FormValues> | null {
       any = true;
     }
   }
+  // Rahmennummern: wiederholte Parameter zeilenweise über getAll zippen.
+  // Ältere Links mit genau einem rahmenNr/nrPos-Paar dekodieren so zu einer
+  // einzelnen Zeile; fehlt ein Wert in einer Zeile, wird er zu ''.
+  const nrs = params.getAll('rahmenNr');
+  const positions = params.getAll('nrPos');
+  if (nrs.length > 0 || positions.length > 0) {
+    const count = Math.max(nrs.length, positions.length);
+    const entries: RahmennummerEntry[] = Array.from({ length: count }, (_, i) => ({
+      rahmenNr: nrs[i] ?? '',
+      nrPos: positions[i] ?? '',
+    }));
+    out['rahmenNummern'] = entries;
+    any = true;
+  }
   for (const id of CHECKBOXES) {
     // presence alone means checked — whatever the value (`on`, empty, or `1`)
     if (params.has(id)) {
@@ -77,7 +97,9 @@ function fromParams(params: URLSearchParams): Partial<FormValues> | null {
  * else the older query-param format (`+` → space, checkboxes by presence; raw
  * non-percent-encoded umlauts tolerated). Unknown params (e.g. fields of older
  * app versions) are ignored; a legacy `typ=Anhänger` maps to the anhaenger
- * toggle so older links keep working with the independent toggle.
+ * toggle so older links keep working with the independent toggle. Frame numbers
+ * decode from repeated `rahmenNr`/`nrPos` params (one pair per row); a single
+ * pair — as older links carry — becomes one row.
  * Returns null when the location carries no form data.
  */
 export function decodeLocation(loc: Pick<Location, 'hash' | 'search'>): Partial<FormValues> | null {

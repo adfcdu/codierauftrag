@@ -6,7 +6,8 @@
 
 import type { AppConfig } from '../configTypes.js';
 import { errorMailHref } from '../errorMail.js';
-import { readForm } from '../values.js';
+import { MAX_RAHMENNUMMERN, readForm } from '../values.js';
+import type { RahmennummerEntry } from '../values.js';
 import { attachCombobox, syncComboArrows } from './combobox.js';
 
 export const TYP_LIST = [
@@ -153,6 +154,21 @@ export interface BuiltPage {
   einCells: Record<'kz' | 'ags' | 'str' | 'hs' | 'ini' | 'jahr', HTMLTableCellElement>;
   datalistOrt: HTMLDataListElement;
   datalistStrasse: HTMLDataListElement;
+  rahmennummern: RahmennummerRows;
+}
+
+/** Controller for the dynamic frame-number rows (built inside buildPage).
+ *  Rows are `.rahmennummer-row` wrappers whose cells participate directly in
+ *  the form grid (CSS: display: contents). */
+export interface RahmennummerRows {
+  /** Append a row (optionally prefilled); returns the row element, or null
+   *  when MAX_RAHMENNUMMERN is reached. */
+  addRow(entry?: RahmennummerEntry): HTMLElement | null;
+  /** Remove a row element — never the first row, never below one row. */
+  removeRow(row: HTMLElement): void;
+  /** Rebuild all rows from entries (QR prefill), capped at MAX_RAHMENNUMMERN;
+   *  always leaves at least one row. */
+  setRows(entries: RahmennummerEntry[]): void;
 }
 
 /** Kontakt-Elemente (E-Mail, Telefon, Info-Links) — identisch im orangen
@@ -520,10 +536,8 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
     // Zeilengrenze, die Radtyp-Zeile ist mit dem Toggle jetzt voll)
     rowStart(textField(doc, { id: 'schaltung', label: 'Schaltung', maxlength: MAX_LENGTHS['schaltung']!, list: 'dl-schaltung' })),
     anzGaenge,
-    // Zeile: Rahmennummer | Position Rahmennummer
-    // (row-start: Schaltung-Zeile hat nur 2 Felder)
-    rowStart(textField(doc, { id: 'rahmenNr', label: 'Rahmennummer', maxlength: MAX_LENGTHS['rahmenNr']! })),
-    textField(doc, { id: 'nrPos', label: 'Position Rahmennummer', maxlength: MAX_LENGTHS['nrPos']!, list: 'dl-nrpos' }),
+    // Die Rahmennummer-Zeilen folgen dynamisch unten (Rahmennummer-Controller),
+    // direkt vor dem Download-Button.
   );
 
   const genPdf = el(doc, 'button') as HTMLButtonElement;
@@ -532,6 +546,102 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   genPdf.disabled = true;
   genPdf.textContent = 'Codierauftrag herunterladen';
   form.append(genPdf);
+
+  // ── dynamische Rahmennummer-Zeilen ──
+  // Bis zu MAX_RAHMENNUMMERN Zeilen „Rahmennummer | Position Rahmennummer |
+  // Aktionen“. Jede Zeile ist ein .rahmennummer-row-Wrapper (CSS:
+  // display:contents — seine drei Zellen sind direkt Items des Formular-Grids
+  // und fluchten so exakt mit den Spalten darüber); die erste Zelle trägt
+  // row-start, damit die Zeile nach der zweispaltigen Schaltung/Gänge-Zeile
+  // in Spalte 1 einer neuen Grid-Zeile beginnt. + steht in der letzten Zeile
+  // (ab dem Limit deaktiviert), − in jeder Zeile ab der zweiten — die erste
+  // Zeile bleibt immer stehen. Die Input-IDs bekommen einen fortlaufenden,
+  // nie wiederverwendeten Suffix (die Combobox-Listen-IDs leiten sich davon
+  // ab); gelesen werden die Werte über data-field innerhalb der Zeile
+  // (values.ts → readRahmenNummern).
+  let rowSeq = 0;
+  const rahmenRows = (): HTMLElement[] =>
+    Array.from(form.querySelectorAll<HTMLElement>('.rahmennummer-row'));
+
+  const buildRahmenRow = (entry?: RahmennummerEntry): HTMLElement => {
+    const seq = rowSeq++;
+    const row = el(doc, 'div', 'rahmennummer-row');
+    const nrField = textField(doc, {
+      id: `rahmenNr-${seq}`,
+      label: 'Rahmennummer',
+      maxlength: MAX_LENGTHS['rahmenNr']!,
+    });
+    nrField.classList.add('row-start');
+    (nrField.querySelector('input') as HTMLInputElement).dataset.field = 'rahmenNr';
+    const posField = textField(doc, {
+      id: `nrPos-${seq}`,
+      label: 'Position Rahmennummer',
+      maxlength: MAX_LENGTHS['nrPos']!,
+      list: 'dl-nrpos',
+    });
+    const posInput = posField.querySelector('input') as HTMLInputElement;
+    posInput.dataset.field = 'nrPos';
+    const actions = el(doc, 'div', 'rahmennummer-actions');
+    row.append(nrField, posField, actions);
+    if (entry) {
+      (nrField.querySelector('input') as HTMLInputElement).value = entry.rahmenNr;
+      posInput.value = entry.nrPos;
+    }
+    return row;
+  };
+
+  /** +/− je nach Zeilenposition neu setzen (nach jedem Hinzufügen/Entfernen):
+   *  − in jeder Zeile ab der zweiten, + nur in der letzten (ab dem Limit
+   *  deaktiviert mit Hinweis). */
+  const refreshRahmenActions = (): void => {
+    const rows = rahmenRows();
+    rows.forEach((row, i) => {
+      const actions = row.querySelector<HTMLElement>('.rahmennummer-actions')!;
+      actions.replaceChildren();
+      if (i > 0) {
+        const remove = el(doc, 'button', 'rahmennummer-remove', '−');
+        remove.type = 'button';
+        remove.setAttribute('aria-label', `Rahmennummer ${i + 1} entfernen`);
+        remove.title = 'Zeile entfernen';
+        actions.append(remove);
+      }
+      if (i === rows.length - 1) {
+        const add = el(doc, 'button', 'rahmennummer-add', '+');
+        add.type = 'button';
+        add.disabled = rows.length >= MAX_RAHMENNUMMERN;
+        add.setAttribute('aria-label', 'Weitere Rahmennummer hinzufügen');
+        add.title = add.disabled
+          ? `Maximal ${MAX_RAHMENNUMMERN} Rahmennummern`
+          : 'Weitere Zeile hinzufügen';
+        actions.append(add);
+      }
+    });
+  };
+
+  const addRahmenRow = (entry?: RahmennummerEntry): HTMLElement | null => {
+    if (rahmenRows().length >= MAX_RAHMENNUMMERN) return null;
+    const row = buildRahmenRow(entry);
+    form.insertBefore(row, genPdf);
+    refreshRahmenActions();
+    return row;
+  };
+
+  const rahmennummern: RahmennummerRows = {
+    addRow: addRahmenRow,
+    removeRow(row) {
+      const rows = rahmenRows();
+      if (rows.length <= 1 || rows[0] === row) return; // die erste Zeile bleibt stehen
+      row.remove();
+      refreshRahmenActions();
+    },
+    setRows(entries) {
+      for (const row of rahmenRows()) row.remove();
+      const capped = entries.slice(0, MAX_RAHMENNUMMERN);
+      if (capped.length === 0) addRahmenRow();
+      else for (const entry of capped) addRahmenRow(entry);
+    },
+  };
+  addRahmenRow(); // Initialzustand: eine leere Zeile
   // Karte um das Formular — gleiche Optik wie die Header-Text-Karte:
   // blaues Banner (Klasse .header-banner, gemeinsames Styling) über dem
   // hellgrauen Formularkörper (.form-card + form im CSS).
@@ -662,5 +772,5 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   }
   footer.append(versionLine);
 
-  return { form, genPdf, price, priceNote, einBox, einCells, datalistOrt, datalistStrasse };
+  return { form, genPdf, price, priceNote, einBox, einCells, datalistOrt, datalistStrasse, rahmennummern };
 }

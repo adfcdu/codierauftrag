@@ -7,6 +7,19 @@ import { CONFIG, barcodeKeepsUmlauts } from './configTypes.js';
 import type { AppConfig } from './configTypes.js';
 import { translit } from './ein.js';
 
+/** One frame-number row: the number itself plus where it is attached. */
+export interface RahmennummerEntry {
+  rahmenNr: string;
+  nrPos: string;
+}
+
+/**
+ * Upper bound of frame-number rows in the form (page.ts enforces it on the
+ * + button, applyPrefill caps prefilled rows, the PDF prints at most this
+ * many). Three rows fit the fixed PDF geometry above the legal text.
+ */
+export const MAX_RAHMENNUMMERN = 3;
+
 export interface FormValues {
   vorname: string;
   nachname: string;
@@ -20,8 +33,9 @@ export interface FormValues {
   art: string;
   schaltung: string;
   anzGaenge: string;
-  rahmenNr: string;
-  nrPos: string;
+  /** Rahmennummer-Zeilen in Formularreihenfolge — dynamisch erweiterbar
+   *  (form/page.ts), immer mindestens eine Zeile. */
+  rahmenNummern: RahmennummerEntry[];
   mitglied: boolean;
   ebike: boolean;
   carbonRahmen: boolean;
@@ -43,8 +57,6 @@ export const TEXT_FIELD_IDS = [
   'art',
   'schaltung',
   'anzGaenge',
-  'rahmenNr',
-  'nrPos',
 ] as const;
 
 export const CHECKBOX_IDS = ['mitglied', 'ebike', 'carbonRahmen', 'akku', 'anhaenger'] as const;
@@ -70,6 +82,18 @@ export function emptyState(): StreetcodeState {
   return { inFlight: false };
 }
 
+/**
+ * The frame-number rows in DOM order. The rows are dynamic (form/page.ts →
+ * BuiltPage.rahmennummern): each `.rahmennummer-row` wrapper carries one
+ * input per data-field, so reading works regardless of row count.
+ */
+export function readRahmenNummern(doc: Document): RahmennummerEntry[] {
+  return Array.from(doc.querySelectorAll<HTMLElement>('.rahmennummer-row')).map((row) => ({
+    rahmenNr: row.querySelector<HTMLInputElement>('[data-field="rahmenNr"]')?.value ?? '',
+    nrPos: row.querySelector<HTMLInputElement>('[data-field="nrPos"]')?.value ?? '',
+  }));
+}
+
 export function readForm(doc: Document): FormValues {
   const values = {} as FormValues;
   for (const id of TEXT_FIELD_IDS) {
@@ -78,12 +102,31 @@ export function readForm(doc: Document): FormValues {
   for (const id of CHECKBOX_IDS) {
     values[id] = (doc.getElementById(id) as HTMLInputElement | null)?.checked ?? false;
   }
+  values.rahmenNummern = readRahmenNummern(doc);
   return values;
 }
 
 export function hasAnyInput(values: FormValues): boolean {
   return Boolean(
     values.vorname || values.nachname || values.ort || values.strasse || values.hausnr,
+  );
+}
+
+/**
+ * One frame-number entry as printed on the PDF and listed in the error
+ * mail: „R-12345 (Sattelrohr)“. A position without a number prints just the
+ * position (no leading „ (“).
+ */
+export function rahmenNummerText(entry: RahmennummerEntry): string {
+  if (entry.rahmenNr && entry.nrPos) return `${entry.rahmenNr} (${entry.nrPos})`;
+  return entry.rahmenNr || entry.nrPos;
+}
+
+/** Entries with any content — completely empty rows are neither printed on
+ *  the PDF nor listed in the error mail. */
+export function filledRahmenNummern(values: FormValues): RahmennummerEntry[] {
+  return values.rahmenNummern.filter(
+    (entry) => entry.rahmenNr.trim() !== '' || entry.nrPos.trim() !== '',
   );
 }
 

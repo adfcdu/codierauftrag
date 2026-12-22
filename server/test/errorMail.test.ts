@@ -24,8 +24,7 @@ function values(overrides: Partial<FormValues> = {}): FormValues {
     art: 'Damenrad',
     schaltung: 'Kette',
     anzGaenge: '21',
-    rahmenNr: 'R-12345',
-    nrPos: 'Sattelrohr',
+    rahmenNummern: [{ rahmenNr: 'R-12345', nrPos: 'Sattelrohr' }],
     mitglied: true,
     ebike: false,
     carbonRahmen: false,
@@ -47,8 +46,7 @@ describe('buildErrorMailBody — content', () => {
     expect(body).toContain('Radart: Damenrad');
     expect(body).toContain('Schaltung: Kette');
     expect(body).toContain('Anzahl Gänge: 21');
-    expect(body).toContain('Rahmennummer: R-12345');
-    expect(body).toContain('Position Rahmennummer: Sattelrohr');
+    expect(body).toContain('Rahmennummer: R-12345 (Sattelrohr)');
     expect(body).toContain('ADFC-Mitglied: ja');
     expect(body).toContain('Pedelec/E-Bike: nein');
     expect(body).toContain('Carbon-Rahmen: nein');
@@ -71,6 +69,31 @@ describe('buildErrorMailBody — content', () => {
     const body = buildErrorMailBody(values({ marke: '', modell: '   ' }), CTX);
     expect(body).toContain('Marke: (leer)');
     expect(body).toContain('Modell: (leer)');
+  });
+
+  it('lists multiple frame-number rows numbered, skipping completely empty rows', () => {
+    const body = buildErrorMailBody(
+      values({
+        rahmenNummern: [
+          { rahmenNr: 'R-12345', nrPos: 'Sattelrohr' },
+          { rahmenNr: '', nrPos: '' },
+          { rahmenNr: 'R-67890', nrPos: 'Steuerrohr' },
+        ],
+      }),
+      CTX,
+    );
+    expect(body).toContain('Rahmennummer 1: R-12345 (Sattelrohr)');
+    expect(body).toContain('Rahmennummer 2: R-67890 (Steuerrohr)');
+    expect(body).not.toContain('Rahmennummer 3');
+  });
+
+  it('prints a single (leer) line when no frame number carries content', () => {
+    const body = buildErrorMailBody(
+      values({ rahmenNummern: [{ rahmenNr: '  ', nrPos: '' }] }),
+      CTX,
+    );
+    expect(body).toContain('Rahmennummer: (leer)');
+    expect(body).not.toContain('Rahmennummer 1');
   });
 
   it('carries version and page URL', () => {

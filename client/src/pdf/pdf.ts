@@ -12,7 +12,13 @@ import {
   einParts,
   einText,
 } from '../ein.js';
-import { carbonWarningText, pdfFeeLines } from '../values.js';
+import {
+  carbonWarningText,
+  filledRahmenNummern,
+  MAX_RAHMENNUMMERN,
+  pdfFeeLines,
+  rahmenNummerText,
+} from '../values.js';
 import { encodeUrl } from '../qr.js';
 import { render1DBarcode, renderQrCode } from './barcodes.js';
 import type { BarcodeDeps } from './barcodes.js';
@@ -172,6 +178,10 @@ export async function buildPdf(
     : 'das von mir zur Codierung gebrachte Fahrrad';
   const legalObject = trailer ? 'mein Anhänger' : 'mein Fahrrad';
   const carbonWarning = carbonWarningText(config, values);
+  // Gedruckte Rahmennummern: nur Zeilen mit Inhalt, höchstens
+  // MAX_RAHMENNUMMERN — das Formular erzwingt das Limit bereits, die Kappe
+  // schützt das feste PDF-Layout zusätzlich bei handgestrickten QR-Werten.
+  const rahmenEntries = filledRahmenNummern(values).slice(0, MAX_RAHMENNUMMERN);
 
   const baseUrl =
     overrides.footerUrl ??
@@ -551,21 +561,20 @@ export async function buildPdf(
 
     if (trailer) {
       // Anhänger-Pfad: nur die relevanten Felder — Marke, Modell, Farbe und
-      // die Rahmennummer (Anbringung), die codiert wird. Radtyp, Bauart,
+      // die Rahmennummern (Anbringung), die codiert werden. Radtyp, Bauart,
       // Schaltung/Gänge und die Pedelec/Carbon/Akku-Checkboxen entfallen.
       pdfPlainHeader(118, 'Anhänger:');
       // drei gleich breite Felder über die volle Zeilenbreite — bündig mit
-      // der Rahmennummer-Zeile darunter
+      // den Rahmennummer-Zeilen darunter
       pdfDataBox(PAGEWIDTH / 3, 'Marke:', values.marke);
       pdfDataBox(PAGEWIDTH / 3, 'Modell:', values.modell);
       pdfDataBox(PAGEWIDTH / 3, 'Farbe:', values.farbe);
-      pdfDataBox(
-        PAGEWIDTH,
-        'Rahmennummer (Anbringung):',
-        values.rahmenNr + (values.nrPos ? ` (${values.nrPos})` : ''),
-      );
+      for (const entry of rahmenEntries) {
+        pdfDataBox(PAGEWIDTH, 'Rahmennummer (Anbringung):', rahmenNummerText(entry));
+      }
     } else {
-      // Fahrrad-Pfad
+      // Fahrrad-Pfad — Zeilenordnung: 1. Marke/Modell/Farbe, 2. Typ/Bauart/
+      // Schaltung, darunter je eine volle Zeile pro Rahmennummer (Anbringung).
       pdfDataBoxHeader(
         118,
         'Fahrrad:',
@@ -573,27 +582,33 @@ export async function buildPdf(
         values.ebike,
         config.zeigeCarbonRahmen ? { label: 'Carbon-Rahmen:', value: values.carbonRahmen } : undefined,
       );
-      pdfDataBox(PAGEWIDTH * 0.28, 'Marke:', values.marke);
-      pdfDataBox(PAGEWIDTH * 0.28, 'Modell:', values.modell);
-      pdfDataBox(PAGEWIDTH * 0.22, 'Farbe:', values.farbe);
-      pdfDataBox(PAGEWIDTH * 0.22, 'Typ:', values.typ);
-      pdfDataBox(PAGEWIDTH * 0.28, 'Bauart:', values.art);
+      pdfDataBox(PAGEWIDTH / 3, 'Marke:', values.marke);
+      pdfDataBox(PAGEWIDTH / 3, 'Modell:', values.modell);
+      pdfDataBox(PAGEWIDTH / 3, 'Farbe:', values.farbe);
+      pdfDataBox(PAGEWIDTH / 3, 'Typ:', values.typ);
+      pdfDataBox(PAGEWIDTH / 3, 'Bauart:', values.art);
       pdfDataBox(
-        PAGEWIDTH * 0.47,
-        'Rahmennummer (Anbringung):',
-        values.rahmenNr + (values.nrPos ? ` (${values.nrPos})` : ''),
-      );
-      pdfDataBox(
-        PAGEWIDTH * 0.25,
+        PAGEWIDTH / 3,
         'Schaltung:',
         (values.anzGaenge ? `${values.anzGaenge} Gang ` : '') + values.schaltung,
       );
+      for (const entry of rahmenEntries) {
+        pdfDataBox(PAGEWIDTH, 'Rahmennummer (Anbringung):', rahmenNummerText(entry));
+      }
     }
+
+    // Rechtstext in adaptiver Position: bleibt bei y=179, solange die
+    // Datenboxen nicht zu nah heranreichen; bei vielen Rahmennummer-Zeilen
+    // rückt er (mit Zweittext und Unterschriftszeilen) um denselben Betrag
+    // nach unten, damit nichts überlappt. Mit dem Limit von
+    // MAX_RAHMENNUMMERN Zeilen endet die Sektion bei max. 174,6 mm — der
+    // Rechtstext verbleibt dann an der festen Position.
+    const legalShift = Math.max(0, cursor.y + DATABOX_HEIGHT + 4 - 179);
 
     // legal texts (verbatim — including the double space after "dass")
     justifiedText(
       LEFT_X,
-      179,
+      179 + legalShift,
       `Ich versichere, dass  ${legalSubject} mein Eigentum ist. Ich bin damit einverstanden, dass ${legalObject} durch den ADFC codiert wird. Obige Daten sind korrekt erfasst.`,
       10,
       100,
@@ -601,23 +616,24 @@ export async function buildPdf(
     if (copyText) {
       justifiedText(
         LEFT_X,
-        201,
+        201 + legalShift,
         'Ich stimme zu, dass meine Daten in diesem Formular zur Erfüllung gesetzlicher Fristen ( § 257 HGB, § 147 AO etc.) 10 Jahre aufbewahrt und nach Ablauf dieser Frist ordnungsgemäß vernichtet werden. Die Daten werden nicht für andere Zwecke verwendet.',
         10,
         100,
       );
     }
 
-    // signature lines (top-bordered cells at y=264)
+    // signature lines (top-bordered cells at y=264, verschoben um legalShift)
+    const signatureY = 264 + legalShift;
     setFont(8, 'normal');
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.2);
-    doc.line(9, 264, 45, 264);
-    doc.line(45, 264, 113, 264);
-    doc.line(120, 264, RIGHT_X, 264);
-    doc.text('Ort, Datum', 9 + PAD, lineBaseline(264, 8), { baseline: 'alphabetic' });
-    doc.text('Unterschrift Kundin/Kunde', 45 + PAD, lineBaseline(264, 8), { baseline: 'alphabetic' });
-    doc.text('Unterschrift/Stempel ADFC', 120 + PAD, lineBaseline(264, 8), { baseline: 'alphabetic' });
+    doc.line(9, signatureY, 45, signatureY);
+    doc.line(45, signatureY, 113, signatureY);
+    doc.line(120, signatureY, RIGHT_X, signatureY);
+    doc.text('Ort, Datum', 9 + PAD, lineBaseline(signatureY, 8), { baseline: 'alphabetic' });
+    doc.text('Unterschrift Kundin/Kunde', 45 + PAD, lineBaseline(signatureY, 8), { baseline: 'alphabetic' });
+    doc.text('Unterschrift/Stempel ADFC', 120 + PAD, lineBaseline(signatureY, 8), { baseline: 'alphabetic' });
 
     // Right-column block, top→bottom on the ADFC copy: carbon warning, then
     // the ID/proof-of-ownership check box, then the fee frame ('Gebühr:'), then
