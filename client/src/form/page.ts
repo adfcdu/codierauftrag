@@ -529,12 +529,12 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
     rowStart(textField(doc, { id: 'marke', label: 'Marke', maxlength: MAX_LENGTHS['marke']! })),
     textField(doc, { id: 'modell', label: 'Modell', maxlength: MAX_LENGTHS['modell']! }),
     textField(doc, { id: 'farbe', label: 'Farbe', maxlength: MAX_LENGTHS['farbe']! }),
-    // Zeile: Radtyp | Carbon-Rahmen | Radart (Carbon-Rahmen nur bei
+    // Zeile: Radtyp | Radart | Carbon-Rahmen (Carbon-Rahmen nur bei
     // zeigeCarbonRahmen — ohne ihn bleibt die Zeile unvollständig; die
     // Schaltung-Zeile darunter beginnt dank row-start trotzdem in Spalte 1)
     textField(doc, { id: 'typ', label: 'Radtyp', maxlength: MAX_LENGTHS['typ']!, list: 'dl-typ' }),
-    ...(config.zeigeCarbonRahmen ? [checkboxField(doc, 'carbonRahmen', 'Carbon-Rahmen')] : []),
     textField(doc, { id: 'art', label: 'Radart', maxlength: MAX_LENGTHS['art']!, list: 'dl-art' }),
+    ...(config.zeigeCarbonRahmen ? [checkboxField(doc, 'carbonRahmen', 'Carbon-Rahmen')] : []),
     // Eigene Zeile: Schaltung | Anzahl Gänge (row-start als explizite Zeilengrenze)
     rowStart(textField(doc, { id: 'schaltung', label: 'Schaltung', maxlength: MAX_LENGTHS['schaltung']!, list: 'dl-schaltung' })),
     anzGaenge,
