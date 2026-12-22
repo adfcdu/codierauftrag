@@ -313,8 +313,11 @@ mit 1-D-Barcode und jsPDF-gezeichnetem Label, QR-Code mit Ruhezone und Rahmen,
 Datenboxen, Eigentumserklärung, Aufbewahrungs-Einwilligung, Gebührenblock
 (Betrag mit Mitgliedsstatus, Codierverfahren je Position, optionale
 MwSt-Zeilen), Zahlungs-/Ausweis-Kästchen, Unterschriftenlinien und ein
-Version-/Footer-Band. Der Gebührenrahmen wächst mit den umbrochenen Zeilen; die
-Kästchen darunter rücken mit, damit nichts überlappt.
+Version-/Footer-Band am Seitenende — dessen Unterkante denselben 10-mm-Rand
+zur Seitenkante hält wie der obere Rand über dem QR-Code, die
+Unterschriftenlinien mit unverändertem Abstand darüber. Der Gebührenrahmen
+wächst mit den umbrochenen Zeilen; die Kästchen darunter rücken mit, damit
+nichts überlappt.
 
 Barcode-Details:
 

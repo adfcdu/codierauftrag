@@ -33,6 +33,17 @@ const HEADER_ROW_GAP = 6.6;
 /** Value-baseline lift inside data boxes (mm). */
 const VALUE_LIFT = 1;
 
+/** A4 portrait page height (mm) — jsPDF format 'a4'. */
+const PAGE_HEIGHT = 297;
+/** Bottom margin below the technical footer cells — equal to the top margin
+ *  above the QR-/CODIERAUFTRAG boxes (their top edge sits at y=10). */
+const BOTTOM_MARGIN = 10;
+/** Technical footer cells height (mm). */
+const FOOTER_HEIGHT = 5;
+/** Distance between the signature line and the footer cells (mm): signature
+ *  line and footer always move as one unit. */
+const SIGNATURE_FOOTER_GAP = 6;
+
 const PT_TO_MM = 25.4 / 72;
 const CELL_HEIGHT_RATIO = 1.25; // line-box height per font size
 const CAP_RATIO = 0.7176; // Helvetica cap height (em)
@@ -623,8 +634,16 @@ export async function buildPdf(
       );
     }
 
-    // signature lines (top-bordered cells at y=264, verschoben um legalShift)
-    const signatureY = 264 + legalShift;
+    // Unterschriftenlinien und technischer Footer als EINE Einheit am
+    // Seitenende: Die Unterkante der Footer-Zellen hält BOTTOM_MARGIN Abstand
+    // zur Seitenkante — genau so groß wie der Rand oben über den QR-/
+    // CODIERAUFTRAG-Boxen (deren Oberkante bei y=10 liegt). Die
+    // Unterschriftenlinie behält ihren Abstand SIGNATURE_FOOTER_GAP über dem
+    // Footer; beide rücken um legalShift gemeinsam nach unten (mit dem
+    // Rahmennummer-Zeilen-Limit ist legalShift derzeit immer 0, der untere
+    // Rand bleibt also exakt BOTTOM_MARGIN).
+    const footerY = PAGE_HEIGHT - BOTTOM_MARGIN - FOOTER_HEIGHT + legalShift;
+    const signatureY = footerY - SIGNATURE_FOOTER_GAP;
     setFont(8, 'normal');
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.2);
@@ -736,7 +755,8 @@ export async function buildPdf(
       }
     }
 
-    // footer (bordered 5 mm cells, centered)
+    // footer (bordered cells, centered) — position footerY computed above,
+    // together with the signature lines
     setFont(6, 'normal');
     const footerCells: Array<[string, number]> = [
       [`codierauftrag V${version}`, PAGEWIDTH * 0.12],
@@ -747,7 +767,7 @@ export async function buildPdf(
     ];
     let fx = LEFT_X;
     for (const [text, w] of footerCells) {
-      cell(fx, 270, w, 5, text, { align: 'C', border: true, fontSize: 6 });
+      cell(fx, footerY, w, FOOTER_HEIGHT, text, { align: 'C', border: true, fontSize: 6 });
       fx += w;
     }
   }
