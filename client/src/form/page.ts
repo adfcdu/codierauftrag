@@ -517,23 +517,25 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
     textField(doc, { id: 'strasse', label: 'Straße', required: true, maxlength: MAX_LENGTHS['strasse']!, list: 'dl-strasse' }),
     textField(doc, { id: 'hausnr', label: 'Hausnummer', required: true, maxlength: MAX_LENGTHS['hausnr']! }),
     el(doc, 'h2', 'section-divider', 'Fahrrad/Anhänger'),
-    // Toggle-Zeile direkt unter der Überschrift: Carbon-Rahmen | Pedelec/E-Bike | Akku codieren
-    ...(config.zeigeCarbonRahmen ? [checkboxField(doc, 'carbonRahmen', 'Carbon-Rahmen')] : []),
+    // Toggle-Zeile direkt unter der Überschrift: Anhänger | Pedelec/E-Bike | Akku codieren.
+    // Der Anhänger-Toggle ist unabhängig vom Radtyp (values.anhaenger ist die
+    // eigene Quelle): bei aktiviertem Toggle wird das Radtyp-Feld deaktiviert
+    // (dom.ts → syncBikeFields), Preis, PDF und Feldsperren hängen am Flag,
+    // nicht am Typ-String.
+    checkboxField(doc, 'anhaenger', 'Anhänger'),
     checkboxField(doc, 'ebike', 'Pedelec/E-Bike'),
     ...(config.zeigeAkku ? [checkboxField(doc, 'akku', 'Akku codieren')] : []),
     // Zeile: Marke | Modell | Farbe (row-start: Toggle-Zeile kann unvollständig sein)
     rowStart(textField(doc, { id: 'marke', label: 'Marke', maxlength: MAX_LENGTHS['marke']! })),
     textField(doc, { id: 'modell', label: 'Modell', maxlength: MAX_LENGTHS['modell']! }),
     textField(doc, { id: 'farbe', label: 'Farbe', maxlength: MAX_LENGTHS['farbe']! }),
-    // Zeile: Radtyp | Anhänger-Toggle | Radart. Der Toggle ist unabhängig
-    // vom Radtyp (values.anhaenger ist die eigene Quelle): bei aktiviertem
-    // Toggle wird das Radtyp-Feld deaktiviert (dom.ts → syncBikeFields),
-    // Preis, PDF und Feldsperren hängen am Flag, nicht am Typ-String.
+    // Zeile: Radtyp | Carbon-Rahmen | Radart (Carbon-Rahmen nur bei
+    // zeigeCarbonRahmen — ohne ihn bleibt die Zeile unvollständig; die
+    // Schaltung-Zeile darunter beginnt dank row-start trotzdem in Spalte 1)
     textField(doc, { id: 'typ', label: 'Radtyp', maxlength: MAX_LENGTHS['typ']!, list: 'dl-typ' }),
-    checkboxField(doc, 'anhaenger', 'Anhänger'),
+    ...(config.zeigeCarbonRahmen ? [checkboxField(doc, 'carbonRahmen', 'Carbon-Rahmen')] : []),
     textField(doc, { id: 'art', label: 'Radart', maxlength: MAX_LENGTHS['art']!, list: 'dl-art' }),
-    // Eigene Zeile: Schaltung | Anzahl Gänge (row-start als explizite
-    // Zeilengrenze, die Radtyp-Zeile ist mit dem Toggle jetzt voll)
+    // Eigene Zeile: Schaltung | Anzahl Gänge (row-start als explizite Zeilengrenze)
     rowStart(textField(doc, { id: 'schaltung', label: 'Schaltung', maxlength: MAX_LENGTHS['schaltung']!, list: 'dl-schaltung' })),
     anzGaenge,
     // Die Rahmennummer-Zeilen folgen dynamisch unten (Rahmennummer-Controller),

@@ -46,7 +46,7 @@ Kunde dieses Formular aus:
 1. **Eigentümer*in und Adresse** — Vor- und Nachname, Mitgliedschaft, Ort, Straße,
    Hausnummer.
 2. **Fahrrad oder Anhänger** — Marke, Modell, Farbe, Typ, Rahmennummern (mit
-   Position; bis zu drei Zeilen, über das **+**-Symbol erweiterbar und je Zeile
+   Position; bis zu fünf Zeilen, über das **+**-Symbol erweiterbar und je Zeile
    ab der zweiten mit **−** wieder entfernbar), Gänge, E-Bike/Akku, Carbon-Rahmen.
    Der **Anhänger-Toggle** ist unabhängig vom Radtyp: bei aktiviertem Toggle wird
    das Radtyp-Feld deaktiviert und der eigene Anhänger-Pfad (Preis, PDF,
