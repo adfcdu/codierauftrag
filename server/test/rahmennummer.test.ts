@@ -56,7 +56,7 @@ describe('filledRahmenNummern', () => {
 });
 
 describe('MAX_RAHMENNUMMERN', () => {
-  it('limits the form to three frame-number rows', () => {
-    expect(MAX_RAHMENNUMMERN).toBe(3);
+  it('limits the form to five frame-number rows', () => {
+    expect(MAX_RAHMENNUMMERN).toBe(5);
   });
 });

@@ -253,7 +253,7 @@ für ein einseitiges Formular. Es ist vollständig reaktiv:
 - **QR-Neuladen mit Auto-Resolve**: Das Öffnen einer PDF-QR-URL füllt das gesamte
   Formular beim Laden vor, validiert es, füllt die EIN-Box und aktiviert die
   Schaltfläche — ganz ohne Klicks.
-- **Mehrere Rahmennummern**: Der Rahmennummer-Block besteht aus bis zu drei
+- **Mehrere Rahmennummern**: Der Rahmennummer-Block besteht aus bis zu fünf
   dynamischen Zeilen „Rahmennummer | Position Rahmennummer“ — das **+** in der
   letzten Zeile fügt eine weitere hinzu (ab dem Limit deaktiviert), das **−**
   entfernt Zeilen ab der zweiten wieder. Die Zeilen sind `display:contents`-

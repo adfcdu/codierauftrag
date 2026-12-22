@@ -16,9 +16,11 @@ export interface RahmennummerEntry {
 /**
  * Upper bound of frame-number rows in the form (page.ts enforces it on the
  * + button, applyPrefill caps prefilled rows, the PDF prints at most this
- * many). Three rows fit the fixed PDF geometry above the legal text.
+ * many). Five rows still fit the fixed PDF geometry above the legal text:
+ * in the worst case (every entry on its own line) the box ends at 174.0 mm,
+ * just below the 175 mm legalShift threshold.
  */
-export const MAX_RAHMENNUMMERN = 3;
+export const MAX_RAHMENNUMMERN = 5;
 
 export interface FormValues {
   vorname: string;

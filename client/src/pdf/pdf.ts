@@ -672,8 +672,9 @@ export async function buildPdf(
     // Datenboxen nicht zu nah heranreichen; bei vielen Rahmennummer-Zeilen
     // rückt er (mit Zweittext und Unterschriftszeilen) um denselben Betrag
     // nach unten, damit nichts überlappt. Mit dem Limit von
-    // MAX_RAHMENNUMMERN Zeilen endet die Sektion bei max. 174,6 mm — der
-    // Rechtstext verbleibt dann an der festen Position.
+    // MAX_RAHMENNUMMERN Einträgen endet die Sektion im schlimmsten Fall
+    // (jede Nummer auf eigener Zeile) bei max. 174,0 mm — der Rechtstext
+    // verbleibt dann an der festen Position.
     const legalShift = Math.max(0, cursor.y + DATABOX_HEIGHT + 4 - 179);
 
     // legal texts (verbatim — including the double space after "dass")
