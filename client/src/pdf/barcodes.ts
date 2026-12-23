@@ -40,6 +40,12 @@ function makeCanvas(deps?: BarcodeDeps): BarcodeCanvas {
 export function build1DOptions(config: AppConfig, barcodeContent: string): Record<string, unknown> {
   return {
     text: barcodeContent,
+    // Code 128 with kept umlauts: hand the Latin-1 chars to bwip-js as raw bytes
+    // (binarytext) instead of its default UTF-8 encoding — BWIPP inserts FNC4
+    // itself, so the scanner reads e.g. Ä as byte C4, not as UTF-8 C3 84.
+    // Content chars are < U+0100 by construction (translit keep-path); binarytext
+    // throws on 16-bit chars, which the EIN letter check already rejects.
+    ...(config.barcodeTyp === 'code128' && config.umlauteImBarcode ? { binarytext: true } : {}),
     height: 15,
     width: 65,
     scale: 4,
