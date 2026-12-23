@@ -578,12 +578,13 @@ export async function buildPdf(
     }
 
     // Kurzer Hinweis UNTER dem EIN-Kasten, wenn Umlaute nicht im Barcode
-    // verwendet werden: die angezeigte EIN ist dann wie der Barcode-Inhalt
-    // transliteriert, die manuelle Eingabe-Warnung oben entfällt in diesem
-    // Modus komplett. Platz: Labelzeile endet y=49, QR-Hinweis beginnt y=52 —
-    // eine 6-pt-Zeile (2,65 mm) passt dazwischen (Glyphen-Abstand ~0,8 mm).
+    // verwendet werden — nur auf der ADFC-Ausfertigung (gleiche Kopien-Bedingung
+    // wie die Warnung oben): die angezeigte EIN ist dann wie der Barcode-Inhalt
+    // transliteriert, die manuelle Eingabe-Warnung entfällt in diesem Modus
+    // komplett. Platz: Labelzeile endet y=49, QR-Hinweis beginnt y=52 — eine
+    // 6-pt-Zeile (2,65 mm) passt dazwischen (Glyphen-Abstand ~0,8 mm).
     const einNote = einBoxNoteText();
-    if (einNote) {
+    if (einNote && copyText !== CUSTOMER_COPY_LABEL) {
       justifiedText(LEFT_X, 49.2, einNote, 6, 72);
     }
 
