@@ -724,8 +724,9 @@ export async function buildPdf(
     // it down by the ID box height.
     const adfcCopy = copyText !== CUSTOMER_COPY_LABEL;
     const blockTop = 180;
-    const BOX_GAP = 3; // vertical gap between the block's frames (mm)
-    const BOX_PAD_V = 2; // top/bottom padding inside each frame (mm)
+    const BOX_GAP = 2; // vertical gap between the block's frames (mm)
+    const BOX_PAD_V = 1.5; // top/bottom padding inside each frame (mm)
+    const CHECK_ROW_PITCH = 7; // vertical pitch of the check rows (mm)
     const lh12 = lineHeightMm(12);
     // Reihen im Prüfrahmen: Ausweis immer, Mitgliedsausweis nur bei aktivem
     // Mitglied-Toggle, Eigentumsnachweis per Config — nur auf der ADFC-
@@ -733,7 +734,7 @@ export async function buildPdf(
     const idRows = adfcCopy
       ? 1 + (values.mitglied ? 1 : 0) + (config.zeigeEigentumsnachweis ? 1 : 0)
       : 0;
-    const idCheckHeight = idRows > 0 ? (idRows - 1) * 8 + lh12 + 2 * BOX_PAD_V : 0;
+    const idCheckHeight = idRows > 0 ? (idRows - 1) * CHECK_ROW_PITCH + lh12 + 2 * BOX_PAD_V : 0;
     const feeTop = blockTop + (idCheckHeight > 0 ? idCheckHeight + BOX_GAP : 0);
 
     // fee block, frame drawn separately at (122, feeTop) — the lines mirror
@@ -779,7 +780,7 @@ export async function buildPdf(
     if (adfcCopy) {
       setFont(12, 'normal');
       // The check rows share one frame at the very top of the block; rows at
-      // 8 mm pitch after the top padding, circle per row. Order: Ausweis,
+      // CHECK_ROW_PITCH after the top padding, circle per row. Order: Ausweis,
       // Mitgliedsausweis (only with the member toggle active), Eigentumsnachweis
       // (per config) — the frame height above grows with the row count.
       const idCheckPos = blockTop;
@@ -788,7 +789,7 @@ export async function buildPdf(
       const checkRow = (label: string): void => {
         doc.text(label, 129 + PAD, lineBaseline(rowY, 12), { baseline: 'alphabetic' });
         doc.circle(126, rowY + 2.8, 2);
-        rowY += 8;
+        rowY += CHECK_ROW_PITCH;
       };
       checkRow('Ausweis überprüft');
       if (values.mitglied) checkRow('Mitgliedsausweis überprüft');
