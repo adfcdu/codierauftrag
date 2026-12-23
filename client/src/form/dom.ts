@@ -3,7 +3,7 @@
  * genPdf gate, message display.
  */
 
-import { einParts, isEinValid } from '../ein.js';
+import { einDisplayParts, isEinValid } from '../ein.js';
 import { anyValidationErrors, extraEtikettNoteText, fieldAvailability, priceLineText } from '../values.js';
 import type { FormValues, StreetcodeState } from '../values.js';
 import { setComboEnabled, syncComboArrows } from './combobox.js';
@@ -123,12 +123,13 @@ export function updatePriceLine(page: BuiltPage, values: FormValues): void {
   if (page.priceNote) page.priceNote.textContent = extraEtikettNoteText(values);
 }
 
-/** EIN box: visible iff isEinValid; values raw (umlauts untranslated). */
+/** EIN box: visible iff isEinValid; shows einDisplayParts — raw when umlauts
+ *  are kept in the barcode, transliterated otherwise (== barcode content). */
 export function updateEinBox(page: BuiltPage, values: FormValues, state: StreetcodeState): void {
   const valid = isEinValid(values, state);
   page.einBox.style.display = valid ? '' : 'none';
   if (!valid) return;
-  const parts = einParts(values, state);
+  const parts = einDisplayParts(values, state);
   page.einCells['kz'].textContent = parts.kz;
   page.einCells['ags'].textContent = parts.subCode;
   page.einCells['str'].textContent = parts.str;
