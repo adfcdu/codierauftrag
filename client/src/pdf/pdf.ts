@@ -43,6 +43,20 @@ const FOOTER_HEIGHT = 5;
 /** Distance between the signature line and the footer cells (mm): signature
  *  line and footer always move as one unit. */
 const SIGNATURE_FOOTER_GAP = 6;
+/** Minimum room reserved in requiredTop between the data section and the
+ *  carbon warning (mm). The warning is drawn vertically centered in the gap
+ *  between data section and block top, so the actual gaps above/below are
+ *  half of the remaining slack (never overlapping data or block). */
+const WARNING_GAP_ABOVE = 2;
+/** Minimum room reserved in requiredTop between the carbon warning and the
+ *  block top (mm) — see WARNING_GAP_ABOVE. */
+const WARNING_GAP_BELOW = 1;
+/** Fixed standard top (mm) of the legal text and the right-column block —
+ *  the position the legal text has on the ADFC copy with the carbon warning.
+ *  Both start here on both copies; a long data section (incl. warning)
+ *  pushes them down together (never overlapping), and the carbon warning
+ *  is centered in the gap above this line. */
+const LEGAL_TEXT_TOP = 179;
 
 const PT_TO_MM = 25.4 / 72;
 const CELL_HEIGHT_RATIO = 1.25; // line-box height per font size
@@ -668,33 +682,62 @@ export async function buildPdf(
       pdfRahmennummerBox(rahmenEntries);
     }
 
-    // Rechtstext in adaptiver Position: bleibt bei y=179, solange die
-    // Datenboxen nicht zu nah heranreichen; bei vielen Rahmennummer-Zeilen
-    // rückt er (mit Zweittext und Unterschriftszeilen) um denselben Betrag
-    // nach unten, damit nichts überlappt. Mit dem Limit von
-    // MAX_RAHMENNUMMERN Einträgen endet die Sektion im schlimmsten Fall
-    // (jede Nummer auf eigener Zeile) bei max. 174,0 mm — der Rechtstext
-    // verbleibt dann an der festen Position.
-    const legalShift = Math.max(0, cursor.y + DATABOX_HEIGHT + 4 - 179);
-
-    // legal texts (verbatim — including the double space after "dass")
-    justifiedText(
-      LEFT_X,
-      179 + legalShift,
-      `Ich versichere, dass  ${legalSubject} mein Eigentum ist. Ich bin damit einverstanden, dass ${legalObject} durch den ADFC codiert wird. Obige Daten sind korrekt erfasst.`,
-      10,
-      100,
-    );
-    if (copyText) {
-      justifiedText(
-        LEFT_X,
-        201 + legalShift,
-        'Ich stimme zu, dass meine Daten in diesem Formular zur Erfüllung gesetzlicher Fristen ( § 257 HGB, § 147 AO etc.) 10 Jahre aufbewahrt und nach Ablauf dieser Frist ordnungsgemäß vernichtet werden. Die Daten werden nicht für andere Zwecke verwendet.',
-        10,
-        100,
-      );
+    // Geometrie des rechten Blocks vorab: Der Rechtstext aligns seine
+    // Oberkante mit der ersten Box des Blocks (Prüfrahmen auf der
+    // ADFC-Ausfertigung, Gebührenrahmen auf der Kundenkopie). Rechtstext und
+    // Block beginnen fix bei LEGAL_TEXT_TOP (179 mm) — auf beiden
+    // Ausfertigungen, damit der Rechtstext der Kundenkopie dort steht, wo er
+    // mit Carbon-Hinweis stünde. Ein langer Datenblock schiebt beide
+    // gemeinsam nach unten (requiredTop, nie überlappend). Die Carbon-Warnung
+    // steht vertikal mittig in der Lücke über der 179-mm-Linie; ihr Platz ist
+    // in requiredTop schon eingerechnet, sodass sie den Datenblock
+    // nie überlappt. Cursor-Konvention: cursor.y + DATABOX_HEIGHT =
+    // Unterkante des Datenblocks.
+    const adfcCopy = copyText !== CUSTOMER_COPY_LABEL;
+    const BOX_GAP = 2; // vertical gap between the block's frames (mm)
+    const BOX_PAD_V = 1.5; // top/bottom padding inside each frame (mm)
+    const CHECK_ROW_PITCH = 7; // vertical pitch of the check rows (mm)
+    const lh12 = lineHeightMm(12);
+    const feeWidth = RIGHT_X - 122 - 2 * PAD;
+    // Carbon-Warnung vorab umbrechen (10 pt bold wie beim Zeichnen), damit
+    // blockTop ihren Platz oberhalb des Blocks schon einrechnet
+    let warningLines: string[] = [];
+    if (adfcCopy && carbonWarning) {
+      setFont(10, 'bold');
+      warningLines = wrapLines(doc, carbonWarning, feeWidth);
     }
-
+    const warningRoom =
+      warningLines.length > 0
+        ? warningLines.length * lineHeightMm(10) + WARNING_GAP_BELOW
+        : 0;
+    // Reihen im Prüfrahmen: Ausweis immer, Mitgliedsausweis nur bei aktivem
+    // Mitglied-Toggle, Eigentumsnachweis per Config — nur auf der ADFC-
+    // Ausfertigung (Kundenausfertigung bleibt ohne Kästchen)
+    const idRows = adfcCopy
+      ? 1 + (values.mitglied ? 1 : 0) + (config.zeigeEigentumsnachweis ? 1 : 0)
+      : 0;
+    const idCheckHeight =
+      idRows > 0 ? (idRows - 1) * CHECK_ROW_PITCH + lh12 + 2 * BOX_PAD_V : 0;
+    // Gebührenrahmen vorab vermessen (12 pt wie beim Zeichnen). Lange
+    // Methoden-Zeilen brechen an der Rahmenbreite um, der Rahmen wächst mit
+    // der umgebrochenen Zeilenzahl.
+    const feeLines = pdfFeeLines(config, values);
+    setFont(12, 'normal');
+    const drawnLines = feeLines.flatMap((line) => doc.splitTextToSize(line, feeWidth));
+    const feeHeight = drawnLines.length * lh12;
+    const frameHeight = feeHeight + 2 * BOX_PAD_V;
+    // Zahlungsbox: nur ADFC-Ausfertigung, nur mit Preisen und mindestens
+    // einer Zahlart — Titelzeile plus eine Zeile je Zahlart
+    const hasPayment =
+      adfcCopy && config.zeigePreise && (config.zeigeBarzahlung || config.zeigeKartenzahlung);
+    const methodRows = hasPayment
+      ? (config.zeigeBarzahlung ? 1 : 0) + (config.zeigeKartenzahlung ? 1 : 0)
+      : 0;
+    const paymentHeight = hasPayment ? 5.5 + (methodRows - 1) * 5 + lh12 + 2 * BOX_PAD_V : 0;
+    // legalShift nur noch für Footer/Unterschriften (defensiv): Mit dem Limit
+    // von MAX_RAHMENNUMMERN Einträgen endet der Datenblock bei max. 174,0 mm,
+    // legalShift ist damit derzeit immer 0.
+    const legalShift = Math.max(0, cursor.y + DATABOX_HEIGHT + 4 - 179);
     // Unterschriftenlinien und technischer Footer als EINE Einheit am
     // Seitenende: Die Unterkante der Footer-Zellen hält BOTTOM_MARGIN Abstand
     // zur Seitenkante — genau so groß wie der Rand oben über den QR-/
@@ -705,6 +748,39 @@ export async function buildPdf(
     // Rand bleibt also exakt BOTTOM_MARGIN).
     const footerY = PAGE_HEIGHT - BOTTOM_MARGIN - FOOTER_HEIGHT + legalShift;
     const signatureY = footerY - SIGNATURE_FOOTER_GAP;
+    // Rechtstext und Block fix bei LEGAL_TEXT_TOP; ein langer Datenblock
+    // schiebt beide gemeinsam nach unten (requiredTop, nie überlappend).
+    // Über der Carbon-Warnung gilt der engere WARNING_GAP_ABOVE statt der
+    // 4 mm des Standardabstands Datenblock → Block (ohne Warnung).
+    const dataBottom = cursor.y + DATABOX_HEIGHT;
+    const dataGap = warningRoom > 0 ? WARNING_GAP_ABOVE : 4;
+    const requiredTop = dataBottom + dataGap + warningRoom;
+    const blockTop = Math.max(LEGAL_TEXT_TOP, requiredTop);
+    const feeTop = blockTop + (idCheckHeight > 0 ? idCheckHeight + BOX_GAP : 0);
+
+    // Rechtstext: Oberkante bündig mit der ersten Box des rechten Blocks
+    // (blockTop = fix LEGAL_TEXT_TOP, bei langem Datenblock nach unten
+    // geschoben) — auf beiden Ausfertigungen oben aligned. Der zweite
+    // Absatz behält seinen bisherigen Abstand von 22 mm.
+    // legal texts (verbatim — including the double space after "dass")
+    justifiedText(
+      LEFT_X,
+      blockTop,
+      `Ich versichere, dass  ${legalSubject} mein Eigentum ist. Ich bin damit einverstanden, dass ${legalObject} durch den ADFC codiert wird. Obige Daten sind korrekt erfasst.`,
+      10,
+      100,
+    );
+    if (copyText) {
+      justifiedText(
+        LEFT_X,
+        blockTop + 22,
+        'Ich stimme zu, dass meine Daten in diesem Formular zur Erfüllung gesetzlicher Fristen ( § 257 HGB, § 147 AO etc.) 10 Jahre aufbewahrt und nach Ablauf dieser Frist ordnungsgemäß vernichtet werden. Die Daten werden nicht für andere Zwecke verwendet.',
+        10,
+        100,
+      );
+    }
+
+    // Unterschriftenlinien (footerY/signatureY oben berechnet)
     setFont(8, 'normal');
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.2);
@@ -717,38 +793,21 @@ export async function buildPdf(
 
     // Right-column block, top→bottom on the ADFC copy: carbon warning, then
     // the ID/membership/proof-of-ownership check box, then the fee frame
-    // ('Gebühr:'), then the payment box. All frames share the same vertical
-    // gap (BOX_GAP) and the same top/bottom padding (BOX_PAD_V) — frame
-    // heights are content + 2·pad. The customer sheet carries no check boxes,
-    // so its fee frame keeps the classic top position — the ADFC copy shifts
-    // it down by the ID box height.
-    const adfcCopy = copyText !== CUSTOMER_COPY_LABEL;
-    const blockTop = 180;
-    const BOX_GAP = 2; // vertical gap between the block's frames (mm)
-    const BOX_PAD_V = 1.5; // top/bottom padding inside each frame (mm)
-    const CHECK_ROW_PITCH = 7; // vertical pitch of the check rows (mm)
-    const lh12 = lineHeightMm(12);
-    // Reihen im Prüfrahmen: Ausweis immer, Mitgliedsausweis nur bei aktivem
-    // Mitglied-Toggle, Eigentumsnachweis per Config — nur auf der ADFC-
-    // Ausfertigung (Kundenausfertigung bleibt ohne Kästchen)
-    const idRows = adfcCopy
-      ? 1 + (values.mitglied ? 1 : 0) + (config.zeigeEigentumsnachweis ? 1 : 0)
-      : 0;
-    const idCheckHeight = idRows > 0 ? (idRows - 1) * CHECK_ROW_PITCH + lh12 + 2 * BOX_PAD_V : 0;
-    const feeTop = blockTop + (idCheckHeight > 0 ? idCheckHeight + BOX_GAP : 0);
+    // ('Gebühr:'), then the payment box. Geometry (blockTop, feeTop, …) is
+    // computed above, before the legal texts, which align their top with the
+    // first box. All frames share the same vertical gap (BOX_GAP) and the
+    // same top/bottom padding (BOX_PAD_V) — frame heights are content + 2·pad.
+    // The block and the legal text start at the fixed LEGAL_TEXT_TOP (179 mm);
+    // a long data section pushes both down together. The customer sheet
+    // carries no check boxes and no warning — its fee frame is the first box
+    // and starts at blockTop.
 
     // fee block, frame drawn separately at (122, feeTop) — the lines mirror
     // the page price bar: fee + member status, coding method per item,
-    // extra-label price, VAT
-    const feeLines = pdfFeeLines(config, values);
+    // extra-label price, VAT. Measured above (drawnLines, frameHeight):
+    // long method lines wrap at the frame width, the frame grows with the
+    // wrapped line count and the payment box underneath follows it.
     setFont(12, 'normal');
-    // long method lines (e.g. Fahrrad (2 Sicherheitsetiketten) + Akku (…))
-    // wrap at the frame width — the frame height below grows with the wrapped
-    // line count, and the payment box underneath follows it
-    const feeWidth = RIGHT_X - 122 - 2 * PAD;
-    const drawnLines = feeLines.flatMap((line) => doc.splitTextToSize(line, feeWidth));
-    const feeHeight = drawnLines.length * lh12;
-    const frameHeight = feeHeight + 2 * BOX_PAD_V;
     let fy = feeTop + BOX_PAD_V;
     for (const line of drawnLines) {
       doc.text(line, 122 + PAD, lineBaseline(fy, 12), { baseline: 'alphabetic' });
@@ -758,14 +817,17 @@ export async function buildPdf(
     doc.setLineWidth(0.2);
     doc.rect(122, feeTop, RIGHT_X - 122, frameHeight);
 
-    // carbon warning at the very top of the block — ADFC copy only, like the
-    // ADFC check boxes (the customer sheet stays free of it). Red is the
-    // page warning red (#b3261e); the block grows upwards from the block top.
-    if (adfcCopy && carbonWarning) {
+    // carbon warning — ADFC copy only, like the ADFC check boxes (the
+    // customer sheet stays free of it). Red is the page warning red
+    // (#b3261e). It is vertically centered in the gap between the data
+    // section and the block top, so the whitespace above and below is
+    // balanced; requiredTop reserves enough room that it never overlaps
+    // the data section or the block.
+    if (warningLines.length > 0) {
       setFont(10, 'bold');
-      const warningLines = wrapLines(doc, carbonWarning, feeWidth);
       const warningLh = lineHeightMm(10);
-      let wy = blockTop - BOX_GAP - warningLines.length * warningLh;
+      const warningHeight = warningLines.length * warningLh;
+      let wy = dataBottom + (blockTop - dataBottom - warningHeight) / 2;
       doc.setTextColor(179, 38, 30);
       for (const line of warningLines) {
         doc.text(line, 122 + PAD, lineBaseline(wy, 10), { baseline: 'alphabetic' });
@@ -796,10 +858,8 @@ export async function buildPdf(
       if (config.zeigeEigentumsnachweis) checkRow('Eigentumsnachweis überprüft');
       // payment box (prices AND (bar OR card)) — directly below the fee frame;
       // title row plus one row per payment method after the top padding
-      if (config.zeigePreise && (config.zeigeBarzahlung || config.zeigeKartenzahlung)) {
+      if (hasPayment) {
         const paymentTop = feeTop + frameHeight + BOX_GAP;
-        const methodRows = (config.zeigeBarzahlung ? 1 : 0) + (config.zeigeKartenzahlung ? 1 : 0);
-        const paymentHeight = 5.5 + (methodRows - 1) * 5 + lh12 + 2 * BOX_PAD_V;
         doc.rect(122, paymentTop, RIGHT_X - 122, paymentHeight);
         const titleRow = paymentTop + BOX_PAD_V;
         doc.text('Betrag erhalten durch', 122 + PAD, lineBaseline(titleRow, 12), {

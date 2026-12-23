@@ -330,7 +330,13 @@ Version-/Footer-Band am Seitenende — dessen Unterkante denselben 10-mm-Rand
 zur Seitenkante hält wie der obere Rand über dem QR-Code, die
 Unterschriftenlinien mit unverändertem Abstand darüber. Der Gebührenrahmen
 wächst mit den umbrochenen Zeilen; die Kästchen darunter rücken mit, damit
-nichts überlappt.
+nichts überlappt. Die Rahmen des rechten Blocks (Prüf-, Gebühren- und
+Zahlungs-Kästchen) sind kompakt gesetzt (geringere Zeilen- und Innenabstände).
+Rechter Block und Rechtstext links beginnen auf beiden Ausfertigungen fix bei
+179 mm — der Rechtstext auf gleicher Höhe wie die erste Box des Blocks
+(Prüfrahmen bzw. Gebührenrahmen); ein langer Datenblock schiebt beide
+gemeinsam nach unten. Die Carbon-Warnung steht vertikal mittig in der Lücke
+zwischen Datenblock und Block.
 
 Barcode-Details:
 
