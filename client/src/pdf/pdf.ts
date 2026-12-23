@@ -9,8 +9,9 @@ import type { AppConfig } from '../configTypes.js';
 import type { BikeEntry, FormValues, RahmennummerEntry, StreetcodeState } from '../values.js';
 import {
   barCodeTextAndLabel,
-  einParts,
-  einText,
+  einBoxNoteText,
+  einDisplayParts,
+  einDisplayText,
 } from '../ein.js';
 import {
   carbonWarningText,
@@ -189,8 +190,8 @@ export async function buildPdf(
   const now = overrides.now ?? new Date();
   doc.setProperties({ title: pdfTitle(config.zeitzone, now), author: config.kreisVerband });
 
-  const parts = einParts(values, state, now);
-  const displayedEin = einText(values, state, now);
+  const parts = einDisplayParts(values, state, now);
+  const displayedEin = einDisplayText(values, state, now);
   const [barcodeContent, barcodeLabel] = barCodeTextAndLabel(values, state, now);
   // Die EIN ist die persönliche Nummer der Eigentümer*in (keine
   // Rad-Komponente) — alle Seitenpaare tragen dieselbe EIN und denselben
@@ -530,7 +531,12 @@ export async function buildPdf(
     // Nur auf der ADFC-Ausfertigung (bei PDF_NUR_EINE_SEITE ist die eine Seite
     // copyText='' und ebenfalls die ADFC-Seite — Konvention wie bei den ADFC-
     // Checkboxen: alles außer der Kunden-Ausfertigung): Warnung knapp über dem
-    // 1D-Barcode (y=41), klein und umgebrochen in der rechten Spalte
+    // 1D-Barcode (y=41), klein und umgebrochen in der rechten Spalte. Feuert nur
+    // noch bei Abweichung Anzeige ≠ Barcode-Inhalt — nach der Display-
+    // Transliteration (einDisplayParts) ist das nur noch bei behaltenen Umlauten
+    // mit Zeichen außerhalb Latin-1 möglich; bei deaktivierten Umlauten ist
+    // Anzeige == Barcode-Inhalt und stattdessen steht der Hinweis unter dem
+    // EIN-Kasten (siehe unten).
     if (copyText !== CUSTOMER_COPY_LABEL && displayedEin !== barcodeLabel) {
       // gleiche Warn-Rot wie die Seite (#b3261e) — satter als RGB-Rot
       doc.setTextColor(179, 38, 30);
@@ -546,7 +552,8 @@ export async function buildPdf(
 
     // EIN value row at y=37 (values above, labels below — do not swap); 6 mm unter
     // dem Kopie-Label (endet y=31) — die alte Warnzeile, die hier früher stand, ist
-    // in die rechte Spalte über den Barcode gewandert
+    // in die rechte Spalte über den Barcode gewandert. Zellen zeigen einDisplayParts:
+    // roh bei behaltenen Umlauten, sonst transliteriert wie der Barcode-Inhalt.
     cell(10, 37, 13, 7, parts.kz, { align: 'C', border: true, fontSize: 12 });
     cell(23, 37, 12, 7, parts.subCode, { align: 'C', border: true, fontSize: 12 });
     cell(35, 37, 16, 7, parts.str, { align: 'C', border: true, fontSize: 12 });
@@ -568,6 +575,16 @@ export async function buildPdf(
     for (const [label, w] of labels) {
       cell(lx, 44, w, 5, label, { align: 'C', border: true, fill: [192, 192, 192], fontSize: 7 });
       lx += w;
+    }
+
+    // Kurzer Hinweis UNTER dem EIN-Kasten, wenn Umlaute nicht im Barcode
+    // verwendet werden: die angezeigte EIN ist dann wie der Barcode-Inhalt
+    // transliteriert, die manuelle Eingabe-Warnung oben entfällt in diesem
+    // Modus komplett. Platz: Labelzeile endet y=49, QR-Hinweis beginnt y=52 —
+    // eine 6-pt-Zeile (2,65 mm) passt dazwischen (Glyphen-Abstand ~0,8 mm).
+    const einNote = einBoxNoteText();
+    if (einNote) {
+      justifiedText(LEFT_X, 49.2, einNote, 6, 72);
     }
 
     // QR note (verbatim) + QR code — both omitted when the capacity guard falls through

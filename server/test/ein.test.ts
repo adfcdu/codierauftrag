@@ -9,7 +9,16 @@ import { describe, expect, it } from 'vitest';
 
 import { setConfig } from '../../client/src/configTypes.js';
 import type { AppConfig } from '../../client/src/configTypes.js';
-import { barCodeTextAndLabel, einParts, einText, initialsPassLetterCheck, translit } from '../../client/src/ein.js';
+import {
+  barCodeTextAndLabel,
+  einBoxNoteText,
+  einDisplayParts,
+  einDisplayText,
+  einParts,
+  einText,
+  initialsPassLetterCheck,
+  translit,
+} from '../../client/src/ein.js';
 import { TRANSLIT } from '../../client/src/translit.map.js';
 import { emptyBike } from '../../client/src/values.js';
 import type { FormValues, StreetcodeState } from '../../client/src/values.js';
@@ -93,15 +102,22 @@ describe('barCodeTextAndLabel — umlauts per effective switch', () => {
     expect(content).toBe('DU0002135091ßÖ26');
     expect(label).toBe(content);
     expect([...content].length).toBe(16);
-    expect(einText(v(), state, NOW)).toBe(content); // displayed == barcode → no warning line
+    expect(einDisplayText(v(), state, NOW)).toBe(content); // Anzeige == Barcode → keine Warnzeile
+    expect(einDisplayParts(v(), state, NOW).ini).toBe('ßÖ'); // roh bei behaltenen Umlauten
+    expect(einBoxNoteText()).toBeNull(); // kein Hinweis bei behaltenen Umlauten
   });
 
-  it('UMLAUTE_IM_BARCODE=false: ßÖ → SO, still 16 chars', () => {
+  it('UMLAUTE_IM_BARCODE=false: Anzeige transliteriert wie der Barcode (ßÖ → SO) — keine Warnzeile, Hinweis unter dem EIN-Kasten', () => {
     useConfig({ UMLAUTE_IM_BARCODE: 'false' });
     const [content] = barCodeTextAndLabel(v(), state, NOW);
     expect(content).toBe('DU0002135091SO26');
     expect([...content].length).toBe(16);
-    expect(einText(v(), state, NOW)).not.toBe(content); // → PDF warning line
+    // Roh-EIN behält ßÖ — deshalb existiert die Display-Funktion überhaupt:
+    expect(einText(v(), state, NOW)).not.toBe(content);
+    // Anzeige == Barcode-Inhalt → die manuelle Eingabe-Warnung feuert nie
+    expect(einDisplayText(v(), state, NOW)).toBe(content);
+    expect(einDisplayParts(v(), state, NOW).ini).toBe('SO');
+    expect(einBoxNoteText()).toBe('Umlaute/Akzente werden nicht verwendet.');
   });
 
   it('code39/code39ext ignore UMLAUTE_IM_BARCODE=true: always transliterated (ASCII only)', () => {
@@ -110,6 +126,8 @@ describe('barCodeTextAndLabel — umlauts per effective switch', () => {
       const [content] = barCodeTextAndLabel(v(), state, NOW);
       expect(content).toBe('DU0002135091SO26');
       expect([...content].length).toBe(16);
+      expect(einDisplayText(v(), state, NOW)).toBe(content); // Anzeige == Barcode
+      expect(einBoxNoteText()).not.toBeNull(); // Umlaute effektiv nicht behalten → Hinweis
     }
   });
 
@@ -123,6 +141,37 @@ describe('barCodeTextAndLabel — umlauts per effective switch', () => {
       useConfig(overrides);
       const v2 = values({ vorname: 'Jörg', nachname: 'Gross' });
       expect(barCodeTextAndLabel(v2, state, NOW)[0]).toBe('DU0002135091JG26');
+    }
+  });
+});
+
+describe('einDisplayParts/einDisplayText — Anzeige folgt dem Umlaut-Schalter', () => {
+  it('deaktiviert: jedes Umlaut-Initial transliteriert, Anzeige == Barcode-Inhalt, 16 Zeichen', () => {
+    useConfig({ UMLAUTE_IM_BARCODE: 'false' });
+    for (const u of ['Ä', 'Ö', 'Ü', 'ä', 'ö', 'ü', 'ß']) {
+      const val = values({ vorname: u + 'nna', nachname: 'Müller' });
+      const [content] = barCodeTextAndLabel(val, state, NOW);
+      const displayed = einDisplayText(val, state, NOW);
+      expect(displayed, u).toBe(content);
+      expect([...displayed].length, u).toBe(16);
+      expect(/[ÄÖÜäöüß]/.test(displayed), u).toBe(false);
+    }
+  });
+
+  it('aktiviert (Default): Anzeige roh wie einText, Ini behält Umlaute', () => {
+    useConfig();
+    const val = values({ vorname: 'Änna', nachname: 'Ökar' });
+    expect(einDisplayText(val, state, NOW)).toBe(einText(val, state, NOW));
+    expect(einDisplayParts(val, state, NOW).ini).toBe('ÄÖ');
+    expect(einDisplayText(val, state, NOW)).toBe(barCodeTextAndLabel(val, state, NOW)[0]);
+  });
+
+  it('Code 39/39ext: Anzeige wie Barcode transliteriert — auch mit Flag true', () => {
+    for (const typ of ['CODE39', 'CODE39EXT']) {
+      useConfig({ BARCODE_TYP: typ, UMLAUTE_IM_BARCODE: 'true' });
+      const val = values({ vorname: 'Änna', nachname: 'Ökar' });
+      expect(einDisplayText(val, state, NOW)).toBe(barCodeTextAndLabel(val, state, NOW)[0]);
+      expect(einBoxNoteText()).not.toBeNull();
     }
   });
 });

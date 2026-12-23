@@ -107,3 +107,50 @@ export function barCodeTextAndLabel(
   const content = keep ? translit(ein, true) : translit(ein, false).toUpperCase();
   return [content, content];
 }
+
+/**
+ * EIN parts as displayed in the form EIN box and the PDF EIN row. When umlauts
+ * are kept in the barcode (Code 128 + UMLAUTE_IM_BARCODE) the raw parts are
+ * shown; otherwise every part is transliterated + uppercased like the barcode
+ * content — the displayed EIN then always matches the barcode, so the
+ * manual-entry warning never fires in that mode (a brief note below the EIN
+ * box explains the transliteration, see einBoxNoteText).
+ */
+export function einDisplayParts(
+  values: FormValues,
+  state: StreetcodeState,
+  now: Date = new Date(),
+): EinParts {
+  const parts = einParts(values, state, now);
+  if (barcodeKeepsUmlauts()) return parts;
+  const fold = (s: string): string => translit(s, false).toUpperCase();
+  const displayed: EinParts = {
+    kz: fold(parts.kz),
+    subCode: fold(parts.subCode),
+    str: fold(parts.str),
+    hs: fold(parts.hs),
+    ini: fold(parts.ini),
+  };
+  if (parts.jahr !== undefined) displayed.jahr = fold(parts.jahr);
+  return displayed;
+}
+
+/** Displayed EIN text — assembly of einDisplayParts (what form + PDF show). */
+export function einDisplayText(
+  values: FormValues,
+  state: StreetcodeState,
+  now: Date = new Date(),
+): string {
+  const p = einDisplayParts(values, state, now);
+  return p.kz + p.subCode + p.str + p.hs + p.ini + (CONFIG.inklusiveJahr ? (p.jahr ?? '') : '');
+}
+
+/**
+ * Brief note for below the EIN box (PDF) when umlauts are NOT kept in the
+ * barcode — the displayed EIN is transliterated like the barcode content, so
+ * no manual entry at the coding device is needed. Null when umlauts are kept
+ * (Code 128 + UMLAUTE_IM_BARCODE): the raw EIN is shown, no note.
+ */
+export function einBoxNoteText(): string | null {
+  return barcodeKeepsUmlauts() ? null : 'Umlaute/Akzente werden nicht verwendet.';
+}
