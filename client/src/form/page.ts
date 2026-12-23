@@ -6,8 +6,14 @@
 
 import type { AppConfig } from '../configTypes.js';
 import { errorMailHref } from '../errorMail.js';
-import { MAX_RAHMENNUMMERN, readForm } from '../values.js';
-import type { RahmennummerEntry } from '../values.js';
+import {
+  BIKE_CHECKBOXES,
+  BIKE_TEXT_FIELDS,
+  MAX_BIKES,
+  MAX_RAHMENNUMMERN,
+  readForm,
+} from '../values.js';
+import type { BikeEntry, RahmennummerEntry } from '../values.js';
 import { attachCombobox, syncComboArrows } from './combobox.js';
 
 export const TYP_LIST = [
@@ -85,6 +91,9 @@ function textField(
     required?: boolean;
     maxlength?: number;
     list?: string;
+    /** data-field name for reading inside dynamic wrappers (bike sections,
+     *  frame-number rows) — values.ts reads these instead of the ID. */
+    dataField?: string;
   },
 ): HTMLDivElement {
   const wrap = el(doc, 'div', 'input-text');
@@ -93,6 +102,7 @@ function textField(
   const input = el(doc, 'input') as HTMLInputElement;
   input.id = opts.id;
   input.name = opts.id;
+  if (opts.dataField) input.dataset.field = opts.dataField;
   if (opts.required) input.required = true;
   if (opts.maxlength !== undefined) input.maxLength = opts.maxlength;
   // data-list statt list: das Datalist bleibt reine Datenquelle für die
@@ -124,7 +134,12 @@ function textField(
 
 /** Toggle switch: the input stays the semantic state source (values.ts reads
  *  .checked); the whole label row is the touch target. */
-function checkboxField(doc: Document, id: string, label: string): HTMLDivElement {
+function checkboxField(
+  doc: Document,
+  id: string,
+  label: string,
+  dataField?: string,
+): HTMLDivElement {
   const wrap = el(doc, 'div', 'input-check');
   const lab = el(doc, 'label', 'toggle') as HTMLLabelElement;
   lab.htmlFor = id;
@@ -132,6 +147,7 @@ function checkboxField(doc: Document, id: string, label: string): HTMLDivElement
   input.type = 'checkbox';
   input.id = id;
   input.name = id;
+  if (dataField) input.dataset.field = dataField;
   lab.append(el(doc, 'span', 'toggle-text', label), input);
   wrap.append(lab);
   return wrap;
@@ -154,12 +170,12 @@ export interface BuiltPage {
   einCells: Record<'kz' | 'ags' | 'str' | 'hs' | 'ini' | 'jahr', HTMLTableCellElement>;
   datalistOrt: HTMLDataListElement;
   datalistStrasse: HTMLDataListElement;
-  rahmennummern: RahmennummerRows;
+  bikes: BikeSections;
 }
 
-/** Controller for the dynamic frame-number rows (built inside buildPage).
- *  Rows are `.rahmennummer-row` wrappers whose cells participate directly in
- *  the form grid (CSS: display: contents). */
+/** Controller for the dynamic frame-number rows of ONE bike section (built
+ *  inside buildPage). Rows are `.rahmennummer-row` wrappers whose cells
+ *  participate directly in the form grid (CSS: display: contents). */
 export interface RahmennummerRows {
   /** Append a row (optionally prefilled); returns the row element, or null
    *  when MAX_RAHMENNUMMERN is reached. */
@@ -169,6 +185,26 @@ export interface RahmennummerRows {
   /** Rebuild all rows from entries (QR prefill), capped at MAX_RAHMENNUMMERN;
    *  always leaves at least one row. */
   setRows(entries: RahmennummerEntry[]): void;
+}
+
+/** Controller for the dynamic „Fahrrad/Anhänger“ sections (built inside
+ *  buildPage). Each section is a `.bike-section` wrapper (CSS:
+ *  display: contents) starting with its own `h2.section-divider`, holding
+ *  the toggle row, the bike fields, its own frame-number rows and a
+ *  `.bike-actions` row with the +/− buttons. */
+export interface BikeSections {
+  /** Append a section (optionally prefilled); returns the section element,
+   *  or null when MAX_BIKES is reached. */
+  add(bike?: BikeEntry): HTMLElement | null;
+  /** Remove a section element — never the first, never below one section. */
+  remove(section: HTMLElement): void;
+  /** Rebuild all sections from entries (QR prefill), capped at MAX_BIKES;
+   *  always leaves at least one section. */
+  set(bikes: BikeEntry[]): void;
+  /** All section elements in form order. */
+  all(): HTMLElement[];
+  /** The frame-number row controller of a section. */
+  rahmennummernOf(section: HTMLElement): RahmennummerRows;
 }
 
 /** Kontakt-Elemente (E-Mail, Telefon, Info-Links) — identisch im orangen
@@ -500,15 +536,15 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   datenschutzLink.target = '_blank';
   datenschutzLink.rel = 'noopener';
   privacyNote.append(datenschutzLink);
-  // Anzahl Gänge: Dropdown mit den Gangzahlen (eigene Combobox wie Radtyp und
-  // Schaltung — der Pfeil zeigt die volle Liste, Tippen filtert sie)
-  const anzGaenge = textField(doc, { id: 'anzGaenge', label: 'Anzahl Gänge', list: 'dl-gaenge' });
   // Kopfzeile: Überschrift links, Pflichtfeld-Legende rechts — als eigene
   // volle Rasterzeile, damit Legende und Überschrift garantiert gemeinsam
   // in einer Zeile liegen (siehe .form-head im CSS)
   const formHead = el(doc, 'div', 'form-head');
   formHead.append(el(doc, 'h2', undefined, 'Eigentümer*in'), el(doc, 'span', 'required-note', '* = Pflichtfeld'));
   form.append(privacyNote, formHead);
+  // Owner-Abschnitt: statische Felder mit festen IDs (resolve.ts/dom.ts
+  // verdrahten sie direkt). Die Fahrrad/Anhänger-Abschnitte folgen dynamisch
+  // darunter (BikeSections-Controller, siehe unten).
   form.append(
     textField(doc, { id: 'vorname', label: 'Vorname(n)', required: true, maxlength: MAX_LENGTHS['vorname']! }),
     textField(doc, { id: 'nachname', label: 'Nachname', required: true, maxlength: MAX_LENGTHS['nachname']! }),
@@ -516,30 +552,6 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
     textField(doc, { id: 'ort', label: 'Ort', required: true, maxlength: MAX_LENGTHS['ort']!, list: 'dl-ort' }),
     textField(doc, { id: 'strasse', label: 'Straße', required: true, maxlength: MAX_LENGTHS['strasse']!, list: 'dl-strasse' }),
     textField(doc, { id: 'hausnr', label: 'Hausnummer', required: true, maxlength: MAX_LENGTHS['hausnr']! }),
-    el(doc, 'h2', 'section-divider', 'Fahrrad/Anhänger'),
-    // Toggle-Zeile direkt unter der Überschrift: Anhänger | Pedelec/E-Bike | Akku codieren.
-    // Der Anhänger-Toggle ist unabhängig vom Radtyp (values.anhaenger ist die
-    // eigene Quelle): bei aktiviertem Toggle wird das Radtyp-Feld deaktiviert
-    // (dom.ts → syncBikeFields), Preis, PDF und Feldsperren hängen am Flag,
-    // nicht am Typ-String.
-    checkboxField(doc, 'anhaenger', 'Anhänger'),
-    checkboxField(doc, 'ebike', 'Pedelec/E-Bike'),
-    ...(config.zeigeAkku ? [checkboxField(doc, 'akku', 'Akku codieren')] : []),
-    // Zeile: Marke | Modell | Farbe (row-start: Toggle-Zeile kann unvollständig sein)
-    rowStart(textField(doc, { id: 'marke', label: 'Marke', maxlength: MAX_LENGTHS['marke']! })),
-    textField(doc, { id: 'modell', label: 'Modell', maxlength: MAX_LENGTHS['modell']! }),
-    textField(doc, { id: 'farbe', label: 'Farbe', maxlength: MAX_LENGTHS['farbe']! }),
-    // Zeile: Radtyp | Radart | Carbon-Rahmen (Carbon-Rahmen nur bei
-    // zeigeCarbonRahmen — ohne ihn bleibt die Zeile unvollständig; die
-    // Schaltung-Zeile darunter beginnt dank row-start trotzdem in Spalte 1)
-    textField(doc, { id: 'typ', label: 'Radtyp', maxlength: MAX_LENGTHS['typ']!, list: 'dl-typ' }),
-    textField(doc, { id: 'art', label: 'Radart', maxlength: MAX_LENGTHS['art']!, list: 'dl-art' }),
-    ...(config.zeigeCarbonRahmen ? [checkboxField(doc, 'carbonRahmen', 'Carbon-Rahmen')] : []),
-    // Eigene Zeile: Schaltung | Anzahl Gänge (row-start als explizite Zeilengrenze)
-    rowStart(textField(doc, { id: 'schaltung', label: 'Schaltung', maxlength: MAX_LENGTHS['schaltung']!, list: 'dl-schaltung' })),
-    anzGaenge,
-    // Die Rahmennummer-Zeilen folgen dynamisch unten (Rahmennummer-Controller),
-    // direkt vor dem Download-Button.
   );
 
   const genPdf = el(doc, 'button') as HTMLButtonElement;
@@ -549,137 +561,7 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   genPdf.textContent = 'Codierauftrag herunterladen';
   form.append(genPdf);
 
-  // ── dynamische Rahmennummer-Zeilen ──
-  // Bis zu MAX_RAHMENNUMMERN Zeilen „Rahmennummer | Position Rahmennummer |
-  // Aktionen“. Jede Zeile ist ein .rahmennummer-row-Wrapper (CSS:
-  // display:contents — seine drei Zellen sind direkt Items des Formular-Grids
-  // und fluchten so exakt mit den Spalten darüber); die erste Zelle trägt
-  // row-start, damit die Zeile nach der zweispaltigen Schaltung/Gänge-Zeile
-  // in Spalte 1 einer neuen Grid-Zeile beginnt. + steht in der letzten Zeile
-  // (ab dem Limit deaktiviert), − in jeder Zeile ab der zweiten — die erste
-  // Zeile bleibt immer stehen. Die Input-IDs bekommen einen fortlaufenden,
-  // nie wiederverwendeten Suffix (die Combobox-Listen-IDs leiten sich davon
-  // ab); gelesen werden die Werte über data-field innerhalb der Zeile
-  // (values.ts → readRahmenNummern).
-  let rowSeq = 0;
-  const rahmenRows = (): HTMLElement[] =>
-    Array.from(form.querySelectorAll<HTMLElement>('.rahmennummer-row'));
-
-  const buildRahmenRow = (entry?: RahmennummerEntry): HTMLElement => {
-    const seq = rowSeq++;
-    const row = el(doc, 'div', 'rahmennummer-row');
-    const nrField = textField(doc, {
-      id: `rahmenNr-${seq}`,
-      label: 'Rahmennummer',
-      maxlength: MAX_LENGTHS['rahmenNr']!,
-    });
-    nrField.classList.add('row-start');
-    (nrField.querySelector('input') as HTMLInputElement).dataset.field = 'rahmenNr';
-    const posField = textField(doc, {
-      id: `nrPos-${seq}`,
-      label: 'Position Rahmennummer',
-      maxlength: MAX_LENGTHS['nrPos']!,
-      list: 'dl-nrpos',
-    });
-    const posInput = posField.querySelector('input') as HTMLInputElement;
-    posInput.dataset.field = 'nrPos';
-    const actions = el(doc, 'div', 'rahmennummer-actions');
-    row.append(nrField, posField, actions);
-    if (entry) {
-      (nrField.querySelector('input') as HTMLInputElement).value = entry.rahmenNr;
-      posInput.value = entry.nrPos;
-    }
-    return row;
-  };
-
-  /** +/− je nach Zeilenposition neu setzen (nach jedem Hinzufügen/Entfernen):
-   *  − in jeder Zeile ab der zweiten, + nur in der letzten (ab dem Limit
-   *  deaktiviert mit Hinweis). */
-  const refreshRahmenActions = (): void => {
-    const rows = rahmenRows();
-    rows.forEach((row, i) => {
-      const actions = row.querySelector<HTMLElement>('.rahmennummer-actions')!;
-      actions.replaceChildren();
-      if (i > 0) {
-        const remove = el(doc, 'button', 'rahmennummer-remove', '−');
-        remove.type = 'button';
-        remove.setAttribute('aria-label', `Rahmennummer ${i + 1} entfernen`);
-        remove.title = 'Zeile entfernen';
-        actions.append(remove);
-      }
-      if (i === rows.length - 1) {
-        const add = el(doc, 'button', 'rahmennummer-add', '+');
-        add.type = 'button';
-        add.disabled = rows.length >= MAX_RAHMENNUMMERN;
-        add.setAttribute('aria-label', 'Weitere Rahmennummer hinzufügen');
-        add.title = add.disabled
-          ? `Maximal ${MAX_RAHMENNUMMERN} Rahmennummern`
-          : 'Weitere Zeile hinzufügen';
-        actions.append(add);
-      }
-    });
-  };
-
-  const addRahmenRow = (entry?: RahmennummerEntry): HTMLElement | null => {
-    if (rahmenRows().length >= MAX_RAHMENNUMMERN) return null;
-    const row = buildRahmenRow(entry);
-    form.insertBefore(row, genPdf);
-    refreshRahmenActions();
-    return row;
-  };
-
-  const rahmennummern: RahmennummerRows = {
-    addRow: addRahmenRow,
-    removeRow(row) {
-      const rows = rahmenRows();
-      if (rows.length <= 1 || rows[0] === row) return; // die erste Zeile bleibt stehen
-      row.remove();
-      refreshRahmenActions();
-    },
-    setRows(entries) {
-      for (const row of rahmenRows()) row.remove();
-      const capped = entries.slice(0, MAX_RAHMENNUMMERN);
-      if (capped.length === 0) addRahmenRow();
-      else for (const entry of capped) addRahmenRow(entry);
-    },
-  };
-  addRahmenRow(); // Initialzustand: eine leere Zeile
-  // Karte um das Formular — gleiche Optik wie die Header-Text-Karte:
-  // blaues Banner (Klasse .header-banner, gemeinsames Styling) über dem
-  // hellgrauen Formularkörper (.form-card + form im CSS).
-  const formCard = el(doc, 'div', 'form-card');
-  const formBanner = el(doc, 'div', 'header-banner');
-  formBanner.append(el(doc, 'h2', undefined, 'Codierauftrag ausfüllen'));
-  formCard.append(formBanner, form);
-  mount.append(formCard);
-
-  // datalists
-  const datalistOrt = doc.createElement('datalist');
-  datalistOrt.id = 'dl-ort';
-  const datalistStrasse = doc.createElement('datalist');
-  datalistStrasse.id = 'dl-strasse';
-  const staticList = (id: string, entries: string[]): HTMLDataListElement => {
-    const dl = doc.createElement('datalist');
-    dl.id = id;
-    for (const entry of entries) {
-      const opt = doc.createElement('option');
-      opt.value = entry;
-      dl.append(opt);
-    }
-    return dl;
-  };
-  form.append(
-    datalistOrt,
-    datalistStrasse,
-    staticList('dl-typ', TYP_LIST),
-    staticList('dl-art', ART_LIST),
-    staticList('dl-schaltung', SCHALTUNG_LIST),
-    staticList('dl-gaenge', GAENGE_LIST),
-    staticList('dl-nrpos', NR_POS_LIST),
-  );
-  syncComboArrows(doc);
-
-  // ── EIN box + price ──
+  // ── EIN box ──
   // Optik nach dem echten Codier-Aufkleber: orangefarbene Karte mit weißem
   // 'adfc' (Platzhalter bis das weiße Logo-Bild kommt) und dem Claim
   // 'RAD IST CODIERT', darunter die EIN als schwarze Zeichen auf
@@ -719,12 +601,273 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   einBody.append(einStrip);
   einBox.append(einLogo, einBody, einUrl);
   einBox.style.display = 'none';
-  // EIN-Box in die Formular-Karte, unter dem Eigentümer*-in-Abschnitt
-  // (vor dem Fahrrad/Anhänger-Trenner): die EIN setzt sich aus genau den
-  // dort eingetragenen Daten zusammen — Resultat direkt am Ursprung.
-  const divider = form.querySelector('h2.section-divider') as HTMLHeadingElement;
-  form.insertBefore(einBox, divider);
+  // EIN-Box in die Formular-Karte, unter dem Eigentümer*-in-Abschnitt und
+  // ÜBER dem ersten Fahrrad/Anhänger-Abschnitt (vor genPdf einfügen, bevor
+  // die Abschnitte dazukommen — die EIN setzt sich aus genau den
+  // Eigentümer-Daten zusammen, Resultat direkt am Ursprung).
+  form.insertBefore(einBox, genPdf);
 
+  // ── dynamische Fahrrad/Anhänger-Abschnitte ──
+  // Bis zu MAX_BIKES Abschnitte „Fahrrad/Anhänger“, jeder mit eigener
+  // h2.section-divider-Überschrift, Toggle-Zeile, Fahrrad-Feldern, eigenen
+  // Rahmennummer-Zeilen und einer Aktionszeile (+/−). Jeder Abschnitt ist
+  // ein .bike-section-Wrapper (CSS: display:contents — seine Zellen sind
+  // direkt Items des Formular-Grids und fluchten so exakt mit den Spalten
+  // darüber); der Wrapper dient nur als Einheit zum Hinzufügen/Entfernen
+  // ganzer Abschnitte. + steht in der Aktionszeile des letzten Abschnitts
+  // (ab dem Limit deaktiviert), − in jeder Aktionszeile ab dem zweiten —
+  // der erste Abschnitt bleibt immer stehen. Alle Input-IDs bekommen einen
+  // fortlaufenden, nie wiederverwendeten Suffix (die Combobox-Listen-IDs
+  // leiten sich davon ab); gelesen werden die Werte über data-field
+  // innerhalb des Abschnitts (values.ts → readForm).
+  let seq = 0;
+  const rahmenControllers = new Map<HTMLElement, RahmennummerRows>();
+
+  const buildRahmenRow = (entry?: RahmennummerEntry): HTMLElement => {
+    const rowSeq = seq++;
+    const row = el(doc, 'div', 'rahmennummer-row');
+    const nrField = textField(doc, {
+      id: `rahmenNr-${rowSeq}`,
+      label: 'Rahmennummer',
+      maxlength: MAX_LENGTHS['rahmenNr']!,
+      dataField: 'rahmenNr',
+    });
+    nrField.classList.add('row-start');
+    const posField = textField(doc, {
+      id: `nrPos-${rowSeq}`,
+      label: 'Position Rahmennummer',
+      maxlength: MAX_LENGTHS['nrPos']!,
+      list: 'dl-nrpos',
+      dataField: 'nrPos',
+    });
+    const actions = el(doc, 'div', 'rahmennummer-actions');
+    row.append(nrField, posField, actions);
+    if (entry) {
+      (nrField.querySelector('input') as HTMLInputElement).value = entry.rahmenNr;
+      (posField.querySelector('input') as HTMLInputElement).value = entry.nrPos;
+    }
+    return row;
+  };
+
+  /** Rahmennummer-Controller eines Abschnitts: die Zeilen werden in den
+   *  Abschnitt eingefügt (vor dessen .bike-actions-Zeile), +/− je
+   *  Zeilenposition wie bisher — − ab der zweiten Zeile, + nur in der
+   *  letzten (ab dem Limit deaktiviert). */
+  const buildRahmennummerRows = (
+    section: HTMLElement,
+    sectionActions: HTMLElement,
+    entries?: RahmennummerEntry[],
+  ): RahmennummerRows => {
+    const rows = (): HTMLElement[] =>
+      Array.from(section.querySelectorAll<HTMLElement>('.rahmennummer-row'));
+
+    /** +/− je nach Zeilenposition neu setzen (nach jedem Hinzufügen/Entfernen):
+     *  − in jeder Zeile ab der zweiten, + nur in der letzten (ab dem Limit
+     *  deaktiviert mit Hinweis). */
+    const refreshActions = (): void => {
+      const allRows = rows();
+      allRows.forEach((row, i) => {
+        const actions = row.querySelector<HTMLElement>('.rahmennummer-actions')!;
+        actions.replaceChildren();
+        if (i > 0) {
+          const remove = el(doc, 'button', 'rahmennummer-remove', '−');
+          remove.type = 'button';
+          remove.setAttribute('aria-label', `Rahmennummer ${i + 1} entfernen`);
+          remove.title = 'Zeile entfernen';
+          actions.append(remove);
+        }
+        if (i === allRows.length - 1) {
+          const add = el(doc, 'button', 'rahmennummer-add', '+');
+          add.type = 'button';
+          add.disabled = allRows.length >= MAX_RAHMENNUMMERN;
+          add.setAttribute('aria-label', 'Weitere Rahmennummer hinzufügen');
+          add.title = add.disabled
+            ? `Maximal ${MAX_RAHMENNUMMERN} Rahmennummern`
+            : 'Weitere Zeile hinzufügen';
+          actions.append(add);
+        }
+      });
+    };
+
+    const addRow = (entry?: RahmennummerEntry): HTMLElement | null => {
+      if (rows().length >= MAX_RAHMENNUMMERN) return null;
+      const row = buildRahmenRow(entry);
+      section.insertBefore(row, sectionActions);
+      refreshActions();
+      return row;
+    };
+
+    const controller: RahmennummerRows = {
+      addRow,
+      removeRow(row) {
+        const allRows = rows();
+        if (allRows.length <= 1 || allRows[0] === row) return; // die erste Zeile bleibt stehen
+        row.remove();
+        refreshActions();
+      },
+      setRows(newEntries) {
+        for (const row of rows()) row.remove();
+        const capped = newEntries.slice(0, MAX_RAHMENNUMMERN);
+        if (capped.length === 0) addRow();
+        else for (const entry of capped) addRow(entry);
+      },
+    };
+    if (entries && entries.length > 0) controller.setRows(entries);
+    else addRow(); // Initialzustand: eine leere Zeile
+    return controller;
+  };
+
+  /** Ein kompletter „Fahrrad/Anhänger“-Abschnitt (Überschrift, Toggle-Zeile,
+   *  Felder, eigene Rahmennummer-Zeilen, Aktionszeile) — optional prefilled. */
+  const buildBikeSection = (bike?: BikeEntry): HTMLElement => {
+    const sectionSeq = seq++;
+    const fieldId = (name: string): string => `${name}-${sectionSeq}`;
+    const section = el(doc, 'div', 'bike-section');
+    section.append(el(doc, 'h2', 'section-divider', 'Fahrrad/Anhänger'));
+    // Toggle-Zeile direkt unter der Überschrift: Anhänger | Pedelec/E-Bike | Akku codieren.
+    // Der Anhänger-Toggle ist unabhängig vom Radtyp (bike.anhaenger ist die
+    // eigene Quelle): bei aktiviertem Toggle werden die Fahrrad-Felder
+    // ausgeblendet (dom.ts → syncBikeFields), Preis, PDF und Feldsperren
+    // hängen am Flag, nicht am Typ-String.
+    section.append(
+      checkboxField(doc, fieldId('anhaenger'), 'Anhänger', 'anhaenger'),
+      checkboxField(doc, fieldId('ebike'), 'Pedelec/E-Bike', 'ebike'),
+      ...(config.zeigeAkku ? [checkboxField(doc, fieldId('akku'), 'Akku codieren', 'akku')] : []),
+      // Zeile: Marke | Modell | Farbe (row-start: Toggle-Zeile kann unvollständig sein)
+      rowStart(textField(doc, { id: fieldId('marke'), label: 'Marke', maxlength: MAX_LENGTHS['marke']!, dataField: 'marke' })),
+      textField(doc, { id: fieldId('modell'), label: 'Modell', maxlength: MAX_LENGTHS['modell']!, dataField: 'modell' }),
+      textField(doc, { id: fieldId('farbe'), label: 'Farbe', maxlength: MAX_LENGTHS['farbe']!, dataField: 'farbe' }),
+      // Zeile: Radtyp | Radart | Carbon-Rahmen (Carbon-Rahmen nur bei
+      // zeigeCarbonRahmen — ohne ihn bleibt die Zeile unvollständig; die
+      // Schaltung-Zeile darunter beginnt dank row-start trotzdem in Spalte 1)
+      textField(doc, { id: fieldId('typ'), label: 'Radtyp', maxlength: MAX_LENGTHS['typ']!, list: 'dl-typ', dataField: 'typ' }),
+      textField(doc, { id: fieldId('art'), label: 'Radart', maxlength: MAX_LENGTHS['art']!, list: 'dl-art', dataField: 'art' }),
+      ...(config.zeigeCarbonRahmen ? [checkboxField(doc, fieldId('carbonRahmen'), 'Carbon-Rahmen', 'carbonRahmen')] : []),
+      // Eigene Zeile: Schaltung | Anzahl Gänge (row-start als explizite Zeilengrenze)
+      rowStart(textField(doc, { id: fieldId('schaltung'), label: 'Schaltung', maxlength: MAX_LENGTHS['schaltung']!, list: 'dl-schaltung', dataField: 'schaltung' })),
+      textField(doc, { id: fieldId('anzGaenge'), label: 'Anzahl Gänge', list: 'dl-gaenge', dataField: 'anzGaenge' }),
+    );
+    // Aktionszeile am Abschnittsende (Buttons setzt refreshBikeActions)
+    const sectionActions = el(doc, 'div', 'bike-actions');
+    section.append(sectionActions);
+    // Eigene Rahmennummer-Zeilen des Abschnitts (vor der Aktionszeile)
+    rahmenControllers.set(
+      section,
+      buildRahmennummerRows(section, sectionActions, bike?.rahmenNummern),
+    );
+    if (bike) {
+      for (const field of BIKE_TEXT_FIELDS) {
+        const input = section.querySelector<HTMLInputElement>(`[data-field="${field}"]`);
+        if (input) input.value = bike[field];
+      }
+      for (const field of BIKE_CHECKBOXES) {
+        const input = section.querySelector<HTMLInputElement>(`[data-field="${field}"]`);
+        if (input) input.checked = bike[field];
+      }
+    }
+    return section;
+  };
+
+  const bikeSectionEls = (): HTMLElement[] =>
+    Array.from(form.querySelectorAll<HTMLElement>('.bike-section'));
+
+  /** +/− je nach Abschnittsposition neu setzen (nach jedem Hinzufügen/
+   *  Entfernen): − in jeder Aktionszeile ab dem zweiten Abschnitt, + nur in
+   *  der letzten (ab dem Limit deaktiviert mit Hinweis). */
+  const refreshBikeActions = (): void => {
+    const sections = bikeSectionEls();
+    sections.forEach((section, i) => {
+      const actions = section.querySelector<HTMLElement>('.bike-actions')!;
+      actions.replaceChildren();
+      if (i > 0) {
+        const remove = el(doc, 'button', 'bike-remove', '−');
+        remove.type = 'button';
+        remove.setAttribute('aria-label', `Fahrrad/Anhänger ${i + 1} entfernen`);
+        remove.title = 'Abschnitt entfernen';
+        actions.append(remove);
+      }
+      if (i === sections.length - 1) {
+        const add = el(doc, 'button', 'bike-add', '+');
+        add.type = 'button';
+        add.disabled = sections.length >= MAX_BIKES;
+        add.setAttribute('aria-label', 'Weiteren Fahrrad/Anhänger-Abschnitt hinzufügen');
+        add.title = add.disabled
+          ? `Maximal ${MAX_BIKES} Fahrräder/Anhänger`
+          : 'Weiteren Abschnitt hinzufügen';
+        actions.append(add);
+      }
+    });
+    syncComboArrows(doc);
+  };
+
+  const addSection = (bike?: BikeEntry): HTMLElement | null => {
+    if (bikeSectionEls().length >= MAX_BIKES) return null;
+    const section = buildBikeSection(bike);
+    form.insertBefore(section, genPdf);
+    refreshBikeActions();
+    return section;
+  };
+
+  const bikes: BikeSections = {
+    add: addSection,
+    remove(section) {
+      const sections = bikeSectionEls();
+      if (sections.length <= 1 || sections[0] === section) return; // der erste Abschnitt bleibt stehen
+      section.remove();
+      rahmenControllers.delete(section);
+      refreshBikeActions();
+    },
+    set(entries) {
+      for (const section of bikeSectionEls()) {
+        section.remove();
+        rahmenControllers.delete(section);
+      }
+      const capped = entries.slice(0, MAX_BIKES);
+      if (capped.length === 0) addSection();
+      else for (const bike of capped) addSection(bike);
+    },
+    all: bikeSectionEls,
+    rahmennummernOf(section) {
+      return rahmenControllers.get(section)!;
+    },
+  };
+  addSection(); // Initialzustand: ein leerer Abschnitt
+  // Karte um das Formular — gleiche Optik wie die Header-Text-Karte:
+  // blaues Banner (Klasse .header-banner, gemeinsames Styling) über dem
+  // hellgrauen Formularkörper (.form-card + form im CSS).
+  const formCard = el(doc, 'div', 'form-card');
+  const formBanner = el(doc, 'div', 'header-banner');
+  formBanner.append(el(doc, 'h2', undefined, 'Codierauftrag ausfüllen'));
+  formCard.append(formBanner, form);
+  mount.append(formCard);
+
+  // datalists
+  const datalistOrt = doc.createElement('datalist');
+  datalistOrt.id = 'dl-ort';
+  const datalistStrasse = doc.createElement('datalist');
+  datalistStrasse.id = 'dl-strasse';
+  const staticList = (id: string, entries: string[]): HTMLDataListElement => {
+    const dl = doc.createElement('datalist');
+    dl.id = id;
+    for (const entry of entries) {
+      const opt = doc.createElement('option');
+      opt.value = entry;
+      dl.append(opt);
+    }
+    return dl;
+  };
+  form.append(
+    datalistOrt,
+    datalistStrasse,
+    staticList('dl-typ', TYP_LIST),
+    staticList('dl-art', ART_LIST),
+    staticList('dl-schaltung', SCHALTUNG_LIST),
+    staticList('dl-gaenge', GAENGE_LIST),
+    staticList('dl-nrpos', NR_POS_LIST),
+  );
+  syncComboArrows(doc);
+
+  // ── price ──
   let price: HTMLSpanElement | null = null;
   let priceNote: HTMLSpanElement | null = null;
   if (config.zeigePreise) {
@@ -774,5 +917,5 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   }
   footer.append(versionLine);
 
-  return { form, genPdf, price, priceNote, einBox, einCells, datalistOrt, datalistStrasse, rahmennummern };
+  return { form, genPdf, price, priceNote, einBox, einCells, datalistOrt, datalistStrasse, bikes };
 }

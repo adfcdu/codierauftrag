@@ -7,7 +7,7 @@ import {
   readForm,
   validateField,
 } from '../values.js';
-import type { FormValues, RahmennummerEntry, StreetcodeState } from '../values.js';
+import type { FormValues, StreetcodeState } from '../values.js';
 import { CONFIG } from '../configTypes.js';
 import { updateErrorMailLink } from '../errorMail.js';
 import {
@@ -182,37 +182,41 @@ export function wireForm(
     });
   }
 
-  for (const id of [
-    'vorname',
-    'nachname',
-    'ort',
-    'strasse',
-    'hausnr',
-    'marke',
-    'modell',
-    'farbe',
-    'typ',
-    'art',
-    'schaltung',
-    'anzGaenge',
-  ]) {
+  // Owner-Felder: statische IDs, direkt verdrahtet (ort/strasse mit
+  // Resolve-Logik). Die Fahrrad/Anhänger-Felder leben in dynamischen
+  // Abschnitten und laufen über die Delegation weiter unten.
+  for (const id of ['vorname', 'nachname', 'ort', 'strasse', 'hausnr']) {
     wireField(id);
   }
-  for (const id of ['mitglied', 'ebike', 'carbonRahmen', 'akku', 'anhaenger']) {
-    const input = doc.getElementById(id) as HTMLInputElement | null;
-    input?.addEventListener('change', () => refreshDisplay());
-  }
+  const mitglied = doc.getElementById('mitglied') as HTMLInputElement | null;
+  mitglied?.addEventListener('change', () => refreshDisplay());
 
-  // Dynamische Rahmennummer-Zeilen (page.ts → BuiltPage.rahmennummern): Die
-  // Zeilen existieren zur Wire-Zeit teils erst zur Laufzeit, daher laufen
-  // laufen Klicks auf +/− und Eingaben in den Zeilen über Delegation am
-  // Formular. Nach dem Hinzufügen wandert der Fokus in das neue Nummer-Feld,
-  // nach dem Entfernen auf den + Button der letzten Zeile (der geklickte
+  // Dynamische Fahrrad/Anhänger-Abschnitte und Rahmennummer-Zeilen
+  // (page.ts → BuiltPage.bikes): Die Abschnitte und Zeilen existieren zur
+  // Wire-Zeit teils erst zur Laufzeit, daher laufen Klicks auf +/− und
+  // Eingaben in den Abschnitten über Delegation am Formular. Nach dem
+  // Hinzufügen wandert der Fokus in das neue Feld, nach dem Entfernen auf
+  // den + Button der letzten Zeile/des letzten Abschnitts (der geklickte
   // Button wird beim Neusetzen der Aktionen ersetzt und verlöre den Fokus).
   page.form.addEventListener('click', (e) => {
     const target = e.target as Element | null;
+    if (target?.closest?.('.bike-add')) {
+      const section = page.bikes.add();
+      section?.querySelector<HTMLInputElement>('[data-field="marke"]')?.focus();
+      refreshDisplay();
+      return;
+    }
+    const bikeRemove = target?.closest?.('.bike-remove');
+    if (bikeRemove) {
+      const section = bikeRemove.closest('.bike-section') as HTMLElement | null;
+      if (section) page.bikes.remove(section);
+      page.form.querySelector<HTMLButtonElement>('.bike-add')?.focus();
+      refreshDisplay();
+      return;
+    }
     if (target?.closest?.('.rahmennummer-add')) {
-      const row = page.rahmennummern.addRow();
+      const section = target.closest('.bike-section') as HTMLElement | null;
+      const row = section ? page.bikes.rahmennummernOf(section).addRow() : null;
       row?.querySelector('input')?.focus();
       refreshDisplay();
       return;
@@ -220,13 +224,17 @@ export function wireForm(
     const remove = target?.closest?.('.rahmennummer-remove');
     if (remove) {
       const row = remove.closest('.rahmennummer-row');
-      if (row) page.rahmennummern.removeRow(row as HTMLElement);
-      page.form.querySelector<HTMLButtonElement>('.rahmennummer-add')?.focus();
+      const section = remove.closest('.bike-section') as HTMLElement | null;
+      if (row && section) page.bikes.rahmennummernOf(section).removeRow(row as HTMLElement);
+      section?.querySelector<HTMLButtonElement>('.rahmennummer-add')?.focus();
       refreshDisplay();
     }
   });
   page.form.addEventListener('input', (e) => {
-    if ((e.target as Element | null)?.closest?.('.rahmennummer-row')) refreshDisplay();
+    if ((e.target as Element | null)?.closest?.('.bike-section')) refreshDisplay();
+  });
+  page.form.addEventListener('change', (e) => {
+    if ((e.target as Element | null)?.closest?.('.bike-section')) refreshDisplay();
   });
 
   // Codierauftrag herunterladen: lazy chunk (jsPDF + bwip-js stay out of the initial bundle).
@@ -489,16 +497,19 @@ export function wireForm(
       refreshDisplay();
     },
     applyPrefill(values: Partial<FormValues>) {
-      for (const [id, value] of Object.entries(values)) {
-        if (id === 'rahmenNummern') {
-          // dynamische Zeilen neu aufbauen statt ein einzelnes Input zu setzen
-          page.rahmennummern.setRows(value as RahmennummerEntry[]);
-          continue;
-        }
+      for (const id of ['vorname', 'nachname', 'ort', 'strasse', 'hausnr'] as const) {
+        const value = values[id];
+        if (typeof value !== 'string') continue;
         const input = doc.getElementById(id) as HTMLInputElement | null;
-        if (!input) continue;
-        if (typeof value === 'boolean') input.checked = value;
-        else if (typeof value === 'string') input.value = value;
+        if (input) input.value = value;
+      }
+      if (typeof values.mitglied === 'boolean') {
+        const input = doc.getElementById('mitglied') as HTMLInputElement | null;
+        if (input) input.checked = values.mitglied;
+      }
+      if (values.bikes) {
+        // dynamische Abschnitte neu aufbauen statt einzelner Inputs
+        page.bikes.set(values.bikes);
       }
       if (values.ort?.trim()) clearCitySide();
       if (values.strasse?.trim() !== undefined) clearStreetSide();

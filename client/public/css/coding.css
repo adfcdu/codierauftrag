@@ -899,6 +899,59 @@ form .rahmennummer-actions button[disabled] {
     color: var(--color-medium);
     cursor: not-allowed;
 }
+
+/* Dynamische Fahrrad/Anhänger-Abschnitte (page.ts → BuiltPage.bikes): Der
+   Abschnitts-Wrapper ist display:contents — seine Zellen (Überschrift,
+   Felder, Rahmennummer-Zeilen, Aktionszeile) werden dadurch direkt Items
+   des Formular-Grids und fluchten exakt mit den Spalten darüber; der
+   Wrapper selbst dient nur als Einheit zum Hinzufügen/Entfernen ganzer
+   Abschnitte. */
+form .bike-section {
+    display: contents;
+}
+
+/* Aktionszeile am Ende jedes Abschnitts: eigene volle Rasterzeile, Buttons
+   zentriert, mit zusätzlichem vertikalen Innenabstand (8 px oben/unten)
+   über dem row-gap des Grids hinaus. + steht nur am letzten Abschnitt (ab
+   dem Limit deaktiviert), − an allen Abschnitten ab dem zweiten — der erste
+   Abschnitt bleibt immer stehen. Großen 56-px-Buttons (gut treffbare
+   Touch-Flächen), Optik wie die Rahmennummer-+/−-Buttons (bewusst
+   spezifischer als `form button`, dessen ADFC-Orange sonst auch hier
+   griffe). */
+form .bike-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 0.5vw;
+}
+form .bike-actions:empty {
+    display: none;
+}
+form .bike-actions button {
+    width: 56px;
+    height: 56px;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--adfc-blue);
+    border-radius: 6px;
+    background-color: #fff;
+    color: var(--adfc-blue);
+    font-size: 30px;
+    line-height: 1;
+    cursor: pointer;
+}
+form .bike-actions button:hover:not([disabled]) {
+    background-color: var(--adfc-blue);
+    color: #fff;
+    text-decoration: none;
+}
+form .bike-actions button[disabled] {
+    border-color: var(--color-medium);
+    background-color: transparent;
+    color: var(--color-medium);
+    cursor: not-allowed;
+}
 /* Überschriften spannen alle drei Spalten —
    der Button nur Spalte 1, damit die Pflichtfeld-Legende daneben passt */
 form h2 {

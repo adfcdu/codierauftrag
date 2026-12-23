@@ -1,44 +1,24 @@
 /**
- * Feld-Abhängigkeiten im Abschnitt „Fahrrad/Anhänger“ (client/src/values.ts
+ * Feld-Abhängigkeiten in den Abschnitten „Fahrrad/Anhänger“ (client/src/values.ts
  * → fieldAvailability, maskTrailerIrrelevantFields): bei aktiviertem
  * Anhänger-Toggle werden Radtyp, Radart, Schaltung, Anzahl Gänge,
  * Carbon-Rahmen, Pedelec/E-Bike und Akku codieren ausgeblendet (die
- * Einträge bleiben im DOM erhalten) und ab readForm maskiert, sodass
- * Preis, PDF, QR, EIN und Fehler-Mail sie nicht verarbeiten; „Akku
- * codieren“ setzt zusätzlich ein Pedelec/E-Bike voraus. Reine Funktionen,
- * kein CONFIG/DOM.
+ * Einträge bleiben im DOM erhalten) und ab readForm je Fahrrad-Eintrag
+ * maskiert, sodass Preis, PDF, QR, EIN und Fehler-Mail sie nicht
+ * verarbeiten; „Akku codieren“ setzt zusätzlich ein Pedelec/E-Bike voraus.
+ * Reine Funktionen, kein CONFIG/DOM.
  */
 
 import { describe, expect, it } from 'vitest';
 
-import { fieldAvailability, maskTrailerIrrelevantFields } from '../../client/src/values.js';
-import type { FormValues } from '../../client/src/values.js';
+import { emptyBike, fieldAvailability, maskTrailerIrrelevantFields } from '../../client/src/values.js';
+import type { BikeEntry } from '../../client/src/values.js';
 
-function values(overrides: Partial<FormValues> = {}): FormValues {
-  return {
-    vorname: '',
-    nachname: '',
-    ort: '',
-    strasse: '',
-    hausnr: '',
-    marke: '',
-    modell: '',
-    farbe: '',
-    typ: '',
-    art: '',
-    schaltung: '',
-    anzGaenge: '',
-    rahmenNummern: [],
-    mitglied: false,
-    ebike: false,
-    carbonRahmen: false,
-    akku: false,
-    anhaenger: false,
-    ...overrides,
-  } as FormValues;
+function bike(overrides: Partial<BikeEntry> = {}): BikeEntry {
+  return { ...emptyBike(), ...overrides };
 }
 
-const bike = {
+const bikeFields = {
   typ: true,
   carbonRahmen: true,
   ebike: true,
@@ -48,7 +28,7 @@ const bike = {
   anzGaenge: true,
 };
 
-const trailer = {
+const trailerFields = {
   typ: false,
   carbonRahmen: false,
   ebike: false,
@@ -60,29 +40,27 @@ const trailer = {
 
 describe('fieldAvailability', () => {
   it('enables every field for a bike without E-Bike', () => {
-    expect(fieldAvailability(false, false)).toEqual(bike);
+    expect(fieldAvailability(false, false)).toEqual(bikeFields);
   });
 
   it('enables the Akku toggle once a Pedelec/E-Bike is set', () => {
-    expect(fieldAvailability(false, true)).toEqual({ ...bike, akku: true });
+    expect(fieldAvailability(false, true)).toEqual({ ...bikeFields, akku: true });
   });
 
   it('disables all bike-only fields for a trailer', () => {
-    expect(fieldAvailability(true, false)).toEqual(trailer);
+    expect(fieldAvailability(true, false)).toEqual(trailerFields);
     // a stale E-Bike checkmark must not re-enable the Akku toggle
-    expect(fieldAvailability(true, true)).toEqual(trailer);
+    expect(fieldAvailability(true, true)).toEqual(trailerFields);
   });
 });
 
 describe('maskTrailerIrrelevantFields', () => {
   const filledBike = {
-    vorname: 'Erika',
     marke: 'Velo',
     typ: 'Citybike',
     art: 'Damenrad',
     schaltung: 'Nabe',
     anzGaenge: '7',
-    mitglied: true,
     ebike: true,
     carbonRahmen: true,
     akku: true,
@@ -90,12 +68,12 @@ describe('maskTrailerIrrelevantFields', () => {
   };
 
   it('leaves every value untouched when the trailer toggle is off', () => {
-    const v = values({ ...filledBike, anhaenger: false });
+    const v = bike({ ...filledBike, anhaenger: false });
     expect(maskTrailerIrrelevantFields(v)).toEqual(v);
   });
 
-  it('neutralizes all bike fields for a trailer, keeps owner and base data', () => {
-    const v = values({ ...filledBike, anhaenger: true });
+  it('neutralizes all bike fields for a trailer, keeps brand and frame numbers', () => {
+    const v = bike({ ...filledBike, anhaenger: true });
     expect(maskTrailerIrrelevantFields(v)).toEqual({
       ...v,
       typ: '',
@@ -109,11 +87,20 @@ describe('maskTrailerIrrelevantFields', () => {
   });
 
   it('does not mutate the passed snapshot — the DOM entries stay reversible', () => {
-    const v = values({ ...filledBike, anhaenger: true });
+    const v = bike({ ...filledBike, anhaenger: true });
     maskTrailerIrrelevantFields(v);
     expect(v.typ).toBe('Citybike');
     expect(v.art).toBe('Damenrad');
     expect(v.akku).toBe(true);
     expect(v.ebike).toBe(true);
+  });
+
+  it('masks each bike entry independently (mixed bike + trailer order)', () => {
+    const trailer = maskTrailerIrrelevantFields(bike({ ...filledBike, anhaenger: true }));
+    const plain = maskTrailerIrrelevantFields(bike({ ...filledBike, anhaenger: false }));
+    expect(trailer.typ).toBe('');
+    expect(trailer.akku).toBe(false);
+    expect(plain.typ).toBe('Citybike');
+    expect(plain.akku).toBe(true);
   });
 });

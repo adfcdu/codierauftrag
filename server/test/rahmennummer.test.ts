@@ -1,20 +1,24 @@
 /**
- * Rahmennummer-Helfer (client/src/values.ts): rahmenNummerText formt einen
- * Eintrag für PDF und Fehler-Mail, filledRahmenNummern filtert leere Zeilen.
+ * Rahmennummer- und Fahrrad-Eintrags-Helfer (client/src/values.ts):
+ * rahmenNummerText formt einen Eintrag für PDF und Fehler-Mail,
+ * filledRahmenNummern filtert leere Zeilen, emptyBike/MAX_BIKES beschreiben
+ * den Fahrrad/Anhänger-Eintrag des Mehrrad-Formulars.
  * Reine Funktionen, kein CONFIG / DOM nötig.
  */
 
 import { describe, expect, it } from 'vitest';
 
 import {
+  emptyBike,
   filledRahmenNummern,
+  MAX_BIKES,
   MAX_RAHMENNUMMERN,
   rahmenNummerText,
 } from '../../client/src/values.js';
-import type { FormValues } from '../../client/src/values.js';
+import type { RahmennummerEntry } from '../../client/src/values.js';
 
-function values(rahmenNummern: FormValues['rahmenNummern']): FormValues {
-  return { rahmenNummern } as FormValues;
+function values(rahmenNummern: RahmennummerEntry[]): { rahmenNummern: RahmennummerEntry[] } {
+  return { rahmenNummern };
 }
 
 describe('rahmenNummerText', () => {
@@ -56,7 +60,37 @@ describe('filledRahmenNummern', () => {
 });
 
 describe('MAX_RAHMENNUMMERN', () => {
-  it('limits the form to five frame-number rows', () => {
+  it('limits each bike entry to five frame-number rows', () => {
     expect(MAX_RAHMENNUMMERN).toBe(5);
+  });
+});
+
+describe('emptyBike / MAX_BIKES — the bike/trailer entry of the multi-bike form', () => {
+  it('starts with empty fields, cleared toggles and one empty frame-number row', () => {
+    expect(emptyBike()).toEqual({
+      marke: '',
+      modell: '',
+      farbe: '',
+      typ: '',
+      art: '',
+      schaltung: '',
+      anzGaenge: '',
+      rahmenNummern: [{ rahmenNr: '', nrPos: '' }],
+      ebike: false,
+      carbonRahmen: false,
+      akku: false,
+      anhaenger: false,
+    });
+  });
+
+  it('returns a fresh object every call (no shared rahmenNummern array)', () => {
+    const a = emptyBike();
+    const b = emptyBike();
+    expect(a).not.toBe(b);
+    expect(a.rahmenNummern).not.toBe(b.rahmenNummern);
+  });
+
+  it('limits the form to three bike/trailer entries', () => {
+    expect(MAX_BIKES).toBe(3);
   });
 });

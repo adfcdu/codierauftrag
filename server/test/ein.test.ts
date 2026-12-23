@@ -11,6 +11,7 @@ import { setConfig } from '../../client/src/configTypes.js';
 import type { AppConfig } from '../../client/src/configTypes.js';
 import { barCodeTextAndLabel, einParts, einText, initialsPassLetterCheck, translit } from '../../client/src/ein.js';
 import { TRANSLIT } from '../../client/src/translit.map.js';
+import { emptyBike } from '../../client/src/values.js';
 import type { FormValues, StreetcodeState } from '../../client/src/values.js';
 import { parseConfig } from '../src/config/parseConfig.js';
 import { buildPublicConfig } from '../src/routes/config.js';
@@ -32,12 +33,15 @@ const state: StreetcodeState = {
 
 function values(overrides: Partial<FormValues> = {}): FormValues {
   return {
-    vorname: '', nachname: '', ort: '', strasse: '', hausnr: '91',
-    marke: '', modell: '', farbe: '', typ: '', art: '', schaltung: '',
-    anzGaenge: '', rahmenNummern: [],
-    mitglied: false, ebike: false, carbonRahmen: false,
-    akku: false, anhaenger: false, ...overrides,
-  } as FormValues;
+    vorname: '',
+    nachname: '',
+    ort: '',
+    strasse: '',
+    hausnr: '91',
+    mitglied: false,
+    bikes: [emptyBike()],
+    ...overrides,
+  };
 }
 
 // 2026-01-15 in Europe/Berlin → Jahr '26'

@@ -1,36 +1,49 @@
 /**
  * Fehlerbericht-Mail — draft body and mailto: URI (client/src/errorMail.ts).
- * Pure functions, no CONFIG / DOM / clock needed.
+ * Bei mehreren Fahrrad/Anhänger-Einträgen trägt der Entwurf einen Block je
+ * Rad (Überschrift „--- Fahrrad/Anhänger n ---“), bei einem Rad bleibt das
+ * bisherige Format ohne Block-Überschrift. Pure functions, no CONFIG / DOM /
+ * clock needed.
  */
 
 import { describe, expect, it } from 'vitest';
 
 import { buildErrorMailBody, buildErrorMailto } from '../../client/src/errorMail.js';
-import type { FormValues } from '../../client/src/values.js';
+import { emptyBike } from '../../client/src/values.js';
+import type { BikeEntry, FormValues } from '../../client/src/values.js';
 
 const CTX = { to: 'codierung@beispielstadt.invalid', version: '1.0.5', url: 'https://example.invalid/' };
 
-function values(overrides: Partial<FormValues> = {}): FormValues {
+function bike(overrides: Partial<BikeEntry> = {}): BikeEntry {
+  return { ...emptyBike(), ...overrides };
+}
+
+/** Owner-Overrides (vorname…mitglied, bikes) landen am FormValues, alle
+ *  übrigen (marke…anhaenger) am ersten BikeEntry. */
+function values(overrides: Partial<FormValues> & Partial<BikeEntry> = {}): FormValues {
+  const { vorname, nachname, ort, strasse, hausnr, mitglied, bikes, ...bikeRest } = overrides;
   return {
-    vorname: 'Erika',
-    nachname: 'Mustermann',
-    ort: 'Beispielstadt',
-    strasse: 'Hauptstraße',
-    hausnr: '12a',
-    marke: 'Velo',
-    modell: 'City 7',
-    farbe: 'rot',
-    typ: 'Trekkingrad',
-    art: 'Damenrad',
-    schaltung: 'Kette',
-    anzGaenge: '21',
-    rahmenNummern: [{ rahmenNr: 'R-12345', nrPos: 'Sattelrohr' }],
-    mitglied: true,
-    ebike: false,
-    carbonRahmen: false,
-    akku: true,
-    anhaenger: false,
-    ...overrides,
+    vorname: vorname ?? 'Erika',
+    nachname: nachname ?? 'Mustermann',
+    ort: ort ?? 'Beispielstadt',
+    strasse: strasse ?? 'Hauptstraße',
+    hausnr: hausnr ?? '12a',
+    mitglied: mitglied ?? true,
+    bikes: bikes ?? [
+      {
+        ...emptyBike(),
+        marke: 'Velo',
+        modell: 'City 7',
+        farbe: 'rot',
+        typ: 'Trekkingrad',
+        art: 'Damenrad',
+        schaltung: 'Kette',
+        anzGaenge: '21',
+        rahmenNummern: [{ rahmenNr: 'R-12345', nrPos: 'Sattelrohr' }],
+        akku: true,
+        ...bikeRest,
+      },
+    ],
   };
 }
 
@@ -94,6 +107,32 @@ describe('buildErrorMailBody — content', () => {
     );
     expect(body).toContain('Rahmennummer: (leer)');
     expect(body).not.toContain('Rahmennummer 1');
+  });
+
+  it('carries one block per bike with header lines for multi-bike orders', () => {
+    const body = buildErrorMailBody(
+      values({
+        bikes: [
+          bike({ marke: 'Velo', rahmenNummern: [{ rahmenNr: 'R-1', nrPos: 'Sattelrohr' }] }),
+          bike({ marke: 'Rad2', anhaenger: true }),
+        ],
+      }),
+      CTX,
+    );
+    expect(body).toContain('--- Fahrrad/Anhänger 1 ---');
+    expect(body).toContain('--- Fahrrad/Anhänger 2 ---');
+    expect(body).toContain('Marke: Velo');
+    expect(body).toContain('Marke: Rad2');
+    expect(body).toContain('Rahmennummer: R-1 (Sattelrohr)');
+    expect(body).toContain('Anhänger: ja');
+    // owner rows appear once, not per bike
+    expect(body.match(/Ort: Beispielstadt/g)).toHaveLength(1);
+    expect(body.match(/ADFC-Mitglied: ja/g)).toHaveLength(1);
+  });
+
+  it('keeps the single-bike format without block headers for one entry', () => {
+    const body = buildErrorMailBody(values(), CTX);
+    expect(body).not.toContain('--- Fahrrad/Anhänger 1 ---');
   });
 
   it('carries version and page URL', () => {

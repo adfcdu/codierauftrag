@@ -50,7 +50,7 @@ export function setBusy(doc: Document, fieldId: 'ort' | 'strasse', busy: boolean
   container?.classList.toggle('busy', busy);
 }
 
-/** Felder des Abschnitts „Fahrrad/Anhänger“ hängen am Anhänger-Toggle und
+/** Felder der Abschnitte „Fahrrad/Anhänger“ hängen am Anhänger-Toggle und
  *  voneinander ab (values.ts → fieldAvailability): bei aktiviertem
  *  Anhänger-Toggle werden die Fahrrad-Felder (Radtyp, Radart, Schaltung,
  *  Anzahl Gänge, Carbon-Rahmen, Pedelec/E-Bike, Akku codieren) ausgeblendet —
@@ -62,44 +62,52 @@ export function setBusy(doc: Document, fieldId: 'ort' | 'strasse', busy: boolean
  *  außerhalb des Anhänger-Falls ein Pedelec/E-Bike voraus — ohne E-Bike
  *  bleibt der Toggle sichtbar, wird aber deaktiviert und geleert, damit
  *  kein Akku-Aufpreis stehen bleibt, den der Nutzer nicht abwählen könnte.
- *  No-op für Felder, die per Konfiguration fehlen
- *  (ZEIGE_AKKU/ZEIGE_CARBONRAHMEN = false). */
+ *  Läuft je Abschnitt (jeder Abschnitt hat eigene Toggle), No-op für Felder,
+ *  die per Konfiguration fehlen (ZEIGE_AKKU/ZEIGE_CARBONRAHMEN = false). */
 export function syncBikeFields(doc: Document): void {
-  // Der Anhänger-Toggle ist die einzige Quelle (values.anhaenger) — hier nur
+  for (const section of doc.querySelectorAll<HTMLElement>('.bike-section')) {
+    syncBikeSection(section);
+  }
+}
+
+function syncBikeSection(section: HTMLElement): void {
+  // Der Anhänger-Toggle ist die einzige Quelle (bike.anhaenger) — hier nur
   // lesen, nie spiegeln: der Toggle selbst (resolve.ts) und QR-Prefill setzen
   // ihn, alles Weitere hängt an fieldAvailability.
-  const anhaenger = (doc.getElementById('anhaenger') as HTMLInputElement | null)?.checked ?? false;
-  const ebike = (doc.getElementById('ebike') as HTMLInputElement | null)?.checked ?? false;
+  const field = (name: string): HTMLInputElement | null =>
+    section.querySelector<HTMLInputElement>(`[data-field="${name}"]`);
+  const anhaenger = field('anhaenger')?.checked ?? false;
+  const ebike = field('ebike')?.checked ?? false;
   const allowed = fieldAvailability(anhaenger, ebike);
   // Anhänger aktiv → Fahrrad-Felder ausblenden (Werte bleiben erhalten),
   // inaktiv → einblenden. Das Ausblenden folgt allein dem Anhänger-Toggle:
   // „Akku codieren“ bleibt ohne E-Bike sichtbar, nur deaktiviert (unten).
-  setFieldHidden(doc, 'typ', !allowed.typ);
-  setFieldHidden(doc, 'art', !allowed.art);
-  setFieldHidden(doc, 'schaltung', !allowed.schaltung);
-  setFieldHidden(doc, 'anzGaenge', !allowed.anzGaenge);
-  setFieldHidden(doc, 'carbonRahmen', !allowed.carbonRahmen);
-  setFieldHidden(doc, 'ebike', !allowed.ebike);
-  setFieldHidden(doc, 'akku', anhaenger);
+  setFieldHidden(section, 'typ', !allowed.typ);
+  setFieldHidden(section, 'art', !allowed.art);
+  setFieldHidden(section, 'schaltung', !allowed.schaltung);
+  setFieldHidden(section, 'anzGaenge', !allowed.anzGaenge);
+  setFieldHidden(section, 'carbonRahmen', !allowed.carbonRahmen);
+  setFieldHidden(section, 'ebike', !allowed.ebike);
+  setFieldHidden(section, 'akku', anhaenger);
   // Ohne Anhänger: „Akku codieren“ setzt ein Pedelec/E-Bike voraus — ohne
   // E-Bike wird der Toggle deaktiviert und geleert (Aufpreis darf nicht
   // stehen bleiben).
-  if (!anhaenger) setToggleEnabled(doc, 'akku', allowed.akku);
+  if (!anhaenger) setToggleEnabled(section, 'akku', allowed.akku);
 }
 
 /** Feld ausblenden/einblenden, ohne den Wert anzufassen (Anhänger-Toggle):
  *  der Container verschwindet per CSS-Klasse aus dem Raster; Textfelder
  *  werden zusätzlich über setComboEnabled gesperrt — das schließt eine
  *  ggf. offene Vorschlagsliste zusammen mit dem Feld. */
-function setFieldHidden(doc: Document, id: string, hidden: boolean): void {
-  const input = doc.getElementById(id) as HTMLInputElement | null;
+function setFieldHidden(section: HTMLElement, field: string, hidden: boolean): void {
+  const input = section.querySelector<HTMLInputElement>(`[data-field="${field}"]`);
   if (!input) return; // per Konfiguration nicht vorhanden
   input.closest('.input-text, .input-check')?.classList.toggle('field-hidden', hidden);
   if (input.closest('.input-text')) setComboEnabled(input, !hidden);
 }
 
-function setToggleEnabled(doc: Document, id: string, enabled: boolean): void {
-  const input = doc.getElementById(id) as HTMLInputElement | null;
+function setToggleEnabled(section: HTMLElement, field: string, enabled: boolean): void {
+  const input = section.querySelector<HTMLInputElement>(`[data-field="${field}"]`);
   if (!input) return;
   input.disabled = !enabled;
   if (!enabled) input.checked = false;

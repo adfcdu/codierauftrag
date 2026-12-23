@@ -14,20 +14,17 @@ export interface RahmennummerEntry {
 }
 
 /**
- * Upper bound of frame-number rows in the form (page.ts enforces it on the
- * + button, applyPrefill caps prefilled rows, the PDF prints at most this
- * many). Five rows still fit the fixed PDF geometry above the legal text:
- * in the worst case (every entry on its own line) the box ends at 174.0 mm,
- * just below the 175 mm legalShift threshold.
+ * Upper bound of frame-number rows per bike/trailer entry (page.ts enforces
+ * it on the + button, applyPrefill caps prefilled rows, the PDF prints at
+ * most this many). Five rows still fit the fixed PDF geometry above the
+ * legal text: in the worst case (every entry on its own line) the box ends
+ * at 174.0 mm, just below the 175 mm legalShift threshold.
  */
 export const MAX_RAHMENNUMMERN = 5;
 
-export interface FormValues {
-  vorname: string;
-  nachname: string;
-  ort: string;
-  strasse: string;
-  hausnr: string;
+/** One bike/trailer entry of the order — the form holds 1..MAX_BIKES of
+ *  these, each with its own „Fahrrad/Anhänger“ section (form/page.ts). */
+export interface BikeEntry {
   marke: string;
   modell: string;
   farbe: string;
@@ -38,7 +35,6 @@ export interface FormValues {
   /** Rahmennummer-Zeilen in Formularreihenfolge — dynamisch erweiterbar
    *  (form/page.ts), immer mindestens eine Zeile. */
   rahmenNummern: RahmennummerEntry[];
-  mitglied: boolean;
   ebike: boolean;
   carbonRahmen: boolean;
   akku: boolean;
@@ -46,12 +42,47 @@ export interface FormValues {
   anhaenger: boolean;
 }
 
-export const TEXT_FIELD_IDS = [
-  'vorname',
-  'nachname',
-  'ort',
-  'strasse',
-  'hausnr',
+/** Upper bound of bike/trailer entries per order (page.ts enforces it on the
+ *  + button, applyPrefill caps prefilled sections, the QR codec caps encode
+ *  and decode). The PDF has no geometry limit — every entry gets its own
+ *  page pair; the form length is the limiting factor. */
+export const MAX_BIKES = 3;
+
+/** A fresh entry with one empty frame-number row. */
+export function emptyBike(): BikeEntry {
+  return {
+    marke: '',
+    modell: '',
+    farbe: '',
+    typ: '',
+    art: '',
+    schaltung: '',
+    anzGaenge: '',
+    rahmenNummern: [{ rahmenNr: '', nrPos: '' }],
+    ebike: false,
+    carbonRahmen: false,
+    akku: false,
+    anhaenger: false,
+  };
+}
+
+export interface FormValues {
+  vorname: string;
+  nachname: string;
+  ort: string;
+  strasse: string;
+  hausnr: string;
+  mitglied: boolean;
+  /** Fahrrad/Anhänger-Einträge in Formularreihenfolge — immer mindestens
+   *  einer (readForm guarantees it, applyPrefill caps at MAX_BIKES). */
+  bikes: BikeEntry[];
+}
+
+/** Owner text fields — read by element ID (static, unique in the document). */
+export const OWNER_TEXT_FIELD_IDS = ['vorname', 'nachname', 'ort', 'strasse', 'hausnr'] as const;
+
+/** Bike text fields — read via data-field inside each .bike-section. */
+export const BIKE_TEXT_FIELDS = [
   'marke',
   'modell',
   'farbe',
@@ -61,7 +92,8 @@ export const TEXT_FIELD_IDS = [
   'anzGaenge',
 ] as const;
 
-export const CHECKBOX_IDS = ['mitglied', 'ebike', 'carbonRahmen', 'akku', 'anhaenger'] as const;
+/** Bike checkboxes — read via data-field inside each .bike-section. */
+export const BIKE_CHECKBOXES = ['ebike', 'carbonRahmen', 'akku', 'anhaenger'] as const;
 
 /** Streetcode resolution state — drives validation, EIN, gating. */
 export interface StreetcodeState {
@@ -85,46 +117,66 @@ export function emptyState(): StreetcodeState {
 }
 
 /**
- * The frame-number rows in DOM order. The rows are dynamic (form/page.ts →
- * BuiltPage.rahmennummern): each `.rahmennummer-row` wrapper carries one
- * input per data-field, so reading works regardless of row count.
+ * The frame-number rows of ONE bike section in DOM order. The rows are
+ * dynamic (form/page.ts → BikeSections.rahmennummernOf): each
+ * `.rahmennummer-row` wrapper carries one input per data-field, so reading
+ * works regardless of row count. `scope` is the section element (or the
+ * document for a single-section form).
  */
-export function readRahmenNummern(doc: Document): RahmennummerEntry[] {
-  return Array.from(doc.querySelectorAll<HTMLElement>('.rahmennummer-row')).map((row) => ({
+export function readRahmenNummern(scope: ParentNode): RahmennummerEntry[] {
+  return Array.from(scope.querySelectorAll<HTMLElement>('.rahmennummer-row')).map((row) => ({
     rahmenNr: row.querySelector<HTMLInputElement>('[data-field="rahmenNr"]')?.value ?? '',
     nrPos: row.querySelector<HTMLInputElement>('[data-field="nrPos"]')?.value ?? '',
   }));
 }
 
+/** One bike section → BikeEntry (unmasked; readForm applies the trailer
+ *  mask afterwards). */
+function readBikeSection(section: HTMLElement): BikeEntry {
+  const bike = emptyBike();
+  for (const field of BIKE_TEXT_FIELDS) {
+    bike[field] =
+      section.querySelector<HTMLInputElement>(`[data-field="${field}"]`)?.value ?? '';
+  }
+  for (const field of BIKE_CHECKBOXES) {
+    bike[field] =
+      section.querySelector<HTMLInputElement>(`[data-field="${field}"]`)?.checked ?? false;
+  }
+  bike.rahmenNummern = readRahmenNummern(section);
+  return bike;
+}
+
 export function readForm(doc: Document): FormValues {
   const values = {} as FormValues;
-  for (const id of TEXT_FIELD_IDS) {
+  for (const id of OWNER_TEXT_FIELD_IDS) {
     values[id] = (doc.getElementById(id) as HTMLInputElement | null)?.value ?? '';
   }
-  for (const id of CHECKBOX_IDS) {
-    values[id] = (doc.getElementById(id) as HTMLInputElement | null)?.checked ?? false;
-  }
-  values.rahmenNummern = readRahmenNummern(doc);
+  values.mitglied = (doc.getElementById('mitglied') as HTMLInputElement | null)?.checked ?? false;
+  const sections = Array.from(doc.querySelectorAll<HTMLElement>('.bike-section'));
   // Anhänger aktiv: die Fahrrad-Felder sind im Formular nur ausgeblendet —
   // ihre Einträge bleiben im DOM erhalten (ein versehentlich aktivierter
   // Toggle bleibt durch erneutes Klicken umkehrbar), ab diesem Snapshot
   // werden sie aber nicht mehr verarbeitet (Preis, PDF, QR, EIN, Fehler-Mail).
-  return maskTrailerIrrelevantFields(values);
+  values.bikes =
+    sections.length > 0
+      ? sections.map((section) => maskTrailerIrrelevantFields(readBikeSection(section)))
+      : [emptyBike()];
+  return values;
 }
 
 /**
- * Snapshot with the fields a trailer does not have neutralized. The form
- * only HIDES those fields while the Anhänger toggle is active — the DOM
- * keeps the entries so an accidental toggle stays reversible — but no
+ * Snapshot of ONE bike with the fields a trailer does not have neutralized.
+ * The form only HIDES those fields while the Anhänger toggle is active — the
+ * DOM keeps the entries so an accidental toggle stays reversible — but no
  * consumer may process them: price, PDF, QR, EIN box and the error mail all
- * read through readForm, which applies this mask. computePrice and
- * carbonWarningText keep their own !anhaenger guards as defense in depth
- * for hand-built snapshots (tests) that bypass readForm.
+ * read through readForm, which applies this mask per bike.
+ * computeBikePrice and carbonWarningText keep their own !anhaenger guards as
+ * defense in depth for hand-built snapshots (tests) that bypass readForm.
  */
-export function maskTrailerIrrelevantFields(values: FormValues): FormValues {
-  if (!values.anhaenger) return values;
+export function maskTrailerIrrelevantFields(bike: BikeEntry): BikeEntry {
+  if (!bike.anhaenger) return bike;
   return {
-    ...values,
+    ...bike,
     typ: '',
     art: '',
     schaltung: '',
@@ -153,8 +205,10 @@ export function rahmenNummerText(entry: RahmennummerEntry): string {
 
 /** Entries with any content — completely empty rows are neither printed on
  *  the PDF nor listed in the error mail. */
-export function filledRahmenNummern(values: FormValues): RahmennummerEntry[] {
-  return values.rahmenNummern.filter(
+export function filledRahmenNummern(bike: {
+  rahmenNummern: RahmennummerEntry[];
+}): RahmennummerEntry[] {
+  return bike.rahmenNummern.filter(
     (entry) => entry.rahmenNr.trim() !== '' || entry.nrPos.trim() !== '',
   );
 }
@@ -337,9 +391,12 @@ export function extraEtikettPriceText(member: boolean): string {
 }
 
 /** The extra-label note, or '' when no Sicherheitsetikett is used at all
- *  (plain aluminium/steel frame without Akku). */
+ *  (plain aluminium/steel frames without Akku in every entry). */
 export function extraEtikettNoteText(values: FormValues): string {
-  return computePrice(values).usesEtiketten ? extraEtikettPriceText(values.mitglied) : '';
+  const usesEtiketten = values.bikes.some(
+    (bike) => computeBikePrice(values.mitglied, bike).usesEtiketten,
+  );
+  return usesEtiketten ? extraEtikettPriceText(values.mitglied) : '';
 }
 
 export interface PriceInfo {
@@ -351,21 +408,23 @@ export interface PriceInfo {
   usesEtiketten: boolean;
 }
 
-export function computePrice(values: FormValues): PriceInfo {
-  const member = values.mitglied;
-  const trailer = values.anhaenger;
+/**
+ * Price of ONE bike/trailer entry. Carbon frame coding = a label instead of
+ * the engraved frame: the label costs the sticker base price as the bike
+ * base charge — not a surcharge on top of the regular bike fee. The Akku
+ * surcharge still applies. Suppressed entirely when the Carbon-Rahmen toggle
+ * is disabled (ZEIGE_CARBONRAHMEN=false) and for a trailer — readForm masks
+ * the value, these guards additionally cover hand-built snapshots (tests)
+ * that bypass readForm.
+ */
+export function computeBikePrice(member: boolean, bike: BikeEntry): PriceInfo {
+  const trailer = bike.anhaenger;
   const descr = trailer ? 'Anhänger' : 'Fahrrad';
-  // Carbon frame coding = a label instead of the engraved frame: the label
-  // costs the sticker base price as the bike base charge — not a surcharge
-  // on top of the regular bike fee. The Akku surcharge still applies.
-  // Suppressed entirely when the Carbon-Rahmen toggle is disabled (ZEIGE_CARBONRAHMEN=false)
-  // and for a trailer — readForm masks the value, this guard additionally
-  // covers hand-built snapshots (tests) that bypass readForm.
-  const carbon = CONFIG.zeigeCarbonRahmen && values.carbonRahmen && !trailer;
+  const carbon = CONFIG.zeigeCarbonRahmen && bike.carbonRahmen && !trailer;
   // A trailer has no Akku either — readForm masks the toggle for a trailer
   // (form/dom.ts → syncBikeFields hides it); the guard keeps hand-built
   // snapshots out of the price as well.
-  const akku = values.akku && !trailer;
+  const akku = bike.akku && !trailer;
   const base = trailer
     ? member
       ? CONFIG.preisAnhaengerMitglied
@@ -385,9 +444,21 @@ export function computePrice(values: FormValues): PriceInfo {
   return { methodDescr, price, member, usesEtiketten: carbon || akku };
 }
 
+/** Total over all entries — what the form price bar shows for multi-bike
+ *  orders. */
+export function computeTotalPrice(values: FormValues): number {
+  return values.bikes.reduce((sum, bike) => sum + computeBikePrice(values.mitglied, bike).price, 0);
+}
+
 export function priceLineText(values: FormValues): string {
-  const { methodDescr, price, member } = computePrice(values);
-  return `Codiergebühr: ${methodDescr}: ${formatPrice(price)} € (${member ? 'Mitglied' : 'Nichtmitglied'})`;
+  if (values.bikes.length <= 1) {
+    const { methodDescr, price, member } = computeBikePrice(
+      values.mitglied,
+      values.bikes[0] ?? emptyBike(),
+    );
+    return `Codiergebühr: ${methodDescr}: ${formatPrice(price)} € (${member ? 'Mitglied' : 'Nichtmitglied'})`;
+  }
+  return `Codiergebühr gesamt: ${formatPrice(computeTotalPrice(values))} € (${values.bikes.length} Fahrräder/Anhänger, ${values.mitglied ? 'Mitglied' : 'Nichtmitglied'})`;
 }
 
 /** VAT math (used by the PDF fee box). */
@@ -418,19 +489,21 @@ export const CARBON_WARNING_TEXT =
  * The carbon warning for the PDF, or '' when no carbon frame is coded. Same
  * condition as the price: suppressed when ZEIGE_CARBONRAHMEN=false and for a
  * trailer (readForm masks the value; the guard covers hand-built snapshots).
+ * Evaluated per bike entry — every page pair carries the warning of its own
+ * bike.
  */
-export function carbonWarningText(config: AppConfig, values: FormValues): string {
-  const carbon = config.zeigeCarbonRahmen && values.carbonRahmen && !values.anhaenger;
+export function carbonWarningText(config: AppConfig, bike: BikeEntry): string {
+  const carbon = config.zeigeCarbonRahmen && bike.carbonRahmen && !bike.anhaenger;
   return carbon ? CARBON_WARNING_TEXT : '';
 }
 
 /**
  * Fee block lines for the PDF — the same fee information as the page price
- * bar: the fee with the member status, the coding method per item, and the
- * VAT lines. The extra-label price note stays on the page only.
+ * bar, but for ONE bike entry: each page pair carries the fee of its own
+ * bike. The extra-label price note stays on the page only.
  */
-export function pdfFeeLines(config: AppConfig, values: FormValues): string[] {
-  const { price, methodDescr, member } = computePrice(values);
+export function pdfFeeLines(config: AppConfig, member: boolean, bike: BikeEntry): string[] {
+  const { price, methodDescr } = computeBikePrice(member, bike);
   if (!config.zeigePreise) return [`Codierung von ${methodDescr}`];
   return [
     `Gebühr: ${formatPrice(price)} € (${member ? 'Mitglied' : 'Nichtmitglied'})`,

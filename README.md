@@ -48,14 +48,19 @@ Kunde dieses Formular aus:
 2. **Fahrrad oder Anhänger** — Marke, Modell, Farbe, Typ, Rahmennummern (mit
    Position; bis zu fünf Zeilen, über das **+**-Symbol erweiterbar und je Zeile
    ab der zweiten mit **−** wieder entfernbar), Gänge, E-Bike/Akku, Carbon-Rahmen.
-   Der **Anhänger-Toggle** ist unabhängig vom Radtyp: bei aktiviertem Toggle
-   werden die Fahrrad-Felder (Radtyp, Radart, Schaltung, Gänge, Carbon-Rahmen,
-   Pedelec/E-Bike, Akku) ausgeblendet — die Einträge bleiben dabei erhalten,
-   ein versehentliches Klicken ist durch erneutes Klicken umkehrbar — und der
-   eigene Anhänger-Pfad (Preis, PDF) gegriffen. Verarbeitet werden die
-   ausgeblendeten Werte nicht mehr: `readForm` maskiert sie ab dem Snapshot
-   (`maskTrailerIrrelevantFields` in `client/src/values.ts`), sodass Preis,
-   PDF, QR-Code, EIN und Fehler-Mail sie nicht sehen.
+   Der Abschnitt lässt sich über das **+** am Abschnittsende auf bis zu **drei**
+   Fahrräder/Anhänger erweitern (das **−** entfernt Abschnitte ab dem zweiten
+   wieder) — jeder Eintrag bekommt einen eigenen „Fahrrad/Anhänger“-Abschnitt
+   mit eigenen Toggles und eigenen Rahmennummern, die Eigentümer-Daten bleiben
+   gemeinsam. Der **Anhänger-Toggle** ist unabhängig vom Radtyp: bei aktiviertem
+   Toggle werden die Fahrrad-Felder (Radtyp, Radart, Schaltung, Gänge,
+   Carbon-Rahmen, Pedelec/E-Bike, Akku) ausgeblendet — die Einträge bleiben
+   dabei erhalten, ein versehentliches Klicken ist durch erneutes Klicken
+   umkehrbar — und der eigene Anhänger-Pfad (Preis, PDF) gegriffen. Verarbeitet
+   werden die ausgeblendeten Werte nicht mehr: `readForm` maskiert sie ab dem
+   Snapshot je Eintrag (`maskTrailerIrrelevantFields` in
+   `client/src/values.ts`), sodass Preis, PDF, QR-Code, EIN und Fehler-Mail sie
+   nicht sehen.
 
 Während der Eingabe löst das Formular **Ort** und **Straße** im Hintergrund gegen
 das ADFC-Straßen-Code-Verzeichnis (den ADFC-„Code-Server“) auf und setzt die **EIN**
@@ -76,15 +81,19 @@ Die EIN ist bewusst so aufgebaut, dass sie jede Person am Rad ablesen kann — e
 gibt **keine zentrale Registrierung**, die Codes Eigentümer*innen zuordnet. Weder
 diese Anwendung noch die ADFC-Code-Server speichern EINs.
 
-Ein Klick auf **„Codierauftrag herunterladen“** erzeugt den Auftrag: ein A4-Dokument in zwei
-Ausfertigungen („Ausfertigung ADFC“ / „Ausfertigung Kundin/Kunde“, konfigurierbar
-als einzelnes Blatt) mit dem vollständigen Datensatz, der EIN mit 1-D-Barcode
-(Code128/Code39/Code39ext), einem QR-Code, der das Formular mit allen Werten erneut
-lädt, der Eigentumserklärung, der gedruckten Einwilligung zur Aufbewahrung, dem
-Gebührenblock (inkl. optionaler Umsatzsteuer), den Zahlungs- und Prüf-Kästchen
-(Ausweis, Mitgliedsausweis bei aktivem Mitglied-Toggle, Eigentumsnachweis per Config)
-sowie den Unterschriftenlinien. Das PDF wird im Browser erzeugt und heruntergeladen
-— es wird nirgendwo hochgeladen.
+Ein Klick auf **„Codierauftrag herunterladen“** erzeugt den Auftrag: ein
+A4-Dokument in zwei Ausfertigungen („Ausfertigung ADFC“ / „Ausfertigung
+Kundin/Kunde“, konfigurierbar als einzelnes Blatt) mit dem vollständigen
+Datensatz, der EIN mit 1-D-Barcode (Code128/Code39/Code39ext), einem QR-Code,
+der das Formular mit allen Werten erneut lädt, der Eigentumserklärung, der gedruckten Einwilligung zur Aufbewahrung, dem Gebührenblock (inkl. optionaler
+Umsatzsteuer), den Zahlungs- und Prüf-Kästchen (Ausweis, Mitgliedsausweis bei
+aktivem Mitglied-Toggle, Eigentumsnachweis per Config) sowie den
+Unterschriftenlinien. Bei mehreren Fahrrädern/Anhängern enthält **ein** PDF ein
+**Seitenpaar je Rad** (bzw. eine Seite je Rad bei „nur eine Seite“); die
+Eigentümer-Daten und die EIN (persönliche Nummer, keine Rad-Komponente) sind
+auf allen Seiten gleich, Gebührenblock und Carbon-Warnung gehören zum jeweiligen
+Rad. Das PDF wird im Browser erzeugt und heruntergeladen — es wird nirgendwo
+hochgeladen.
 
 ## Architektur
 
@@ -93,7 +102,7 @@ sowie den Unterschriftenlinien. Das PDF wird im Browser erzeugt und heruntergela
 │ Vanilla-TS-Formular (Vite-Build, kein Framework)      │
 │ • Validierung, EIN, Preis, QR-Encode/Decode           │
 │ • jsPDF + bwip-js im LAZY-Chunk → PDF-Download        │
-│ • 22 Formularwerte verlassen den Browser nie          │
+│ • alle Formularwerte verlassen den Browser nie        │
 └──────┬────────────────────────────────────────────────┘
        │ fetch — nur drei Aufrufarten:
        │   GET /api/config      Vereinskonfiguration, keine Personendaten
@@ -169,7 +178,11 @@ ausschließlich im Browser der Besucher*in verarbeitet:
   Die Rahmennummer-Zeilen stehen als wiederholte `rahmenNr`/`nrPos`-Parameter-
   Paare im Fragment (beide Werte je Zeile, auch leere — so bleiben die Paare
   positionsweise zugeordnet); ältere Links mit genau einem Paar dekodieren zu
-  einer Zeile. (Für die Kompatibilität mit älteren URLs versteht der Decoder
+  einer Zeile. Bei mehreren Fahrrädern/Anhängern bleiben Eigentümer-Felder und
+  das erste Rad auf den flachen Parameternamen (ältere App-Versionen lesen sie
+  weiter), jedes weitere Rad bekommt den indizierten Präfix `b{i}_`
+  (`b1_marke`, `b1_rahmenNr`, …, maximal `MAX_BIKES` = 3). (Für die
+  Kompatibilität mit älteren URLs versteht der Decoder
   zusätzlich Query-Parameter-URLs; ein altes `typ=Anhänger` wird auf den
   Anhänger-Toggle gemappt. Bei aktiviertem Anhänger-Toggle kodiert der QR-Code
   die ausgeblendeten Fahrrad-Felder nicht mit — sie sind ab `readForm`
@@ -277,24 +290,38 @@ für ein einseitiges Formular. Es ist vollständig reaktiv:
   in den Fehlerbericht aufgenommen. Der Rechtstext im PDF bleibt bei seiner festen
   Position, solange die Datenboxen reichen, und rückt bei Bedarf mit
   (adaptive Position über `legalShift` in `client/src/pdf/pdf.ts`).
+- **Mehrere Fahrräder/Anhänger**: Über das **+** in der Aktionszeile am
+  Abschnittsende entstehen bis zu drei („MAX_BIKES“) eigenständige
+  „Fahrrad/Anhänger“-Abschnitte — jeder mit eigener `h2.section-divider`-
+  Überschrift, eigenen Toggles (Anhänger/Pedelec/Akku je Eintrag, Fahrrad und
+  Anhänger können sich mischen) und eigenen Rahmennummer-Zeilen; das **−**
+  entfernt Abschnitte ab dem zweiten wieder, der erste bleibt immer stehen.
+  Die Abschnitte sind wie die Rahmennummer-Zeilen `display:contents`-Wrapper
+  (`.bike-section`), deren Zellen direkt im Formular-Grid liegen; gelesen
+  werden die Werte über `data-field` innerhalb des Abschnitts
+  (`readForm` in `client/src/values.ts`). Im PDF erhält jedes Rad ein eigenes
+  Seitenpaar (`buildPdf` in `client/src/pdf/pdf.ts`).
 - **Live-Preiszeile** (``Codiergebühr: Fahrrad (Nadelmarkierung) + Akku (2 Sicherheitsetiketten): 7,50 € (Mitglied)``),
   deutsche Formatierung über `Intl.NumberFormat('de-DE')`, bei jeder relevanten
-  Änderung neu berechnet. Die Zeile nennt das Codierverfahren: Aluminium- und
+  Änderung neu berechnet. Bei mehreren Einträgen zeigt die Zeile die
+  **Gesamtsumme** (``Codiergebühr gesamt: 45,00 € (3 Fahrräder/Anhänger, Nichtmitglied)``),
+  der Gebührenblock im PDF dagegen je Seitenpaar die Gebühr des eigenen Rads
+  (`computeBikePrice`/`pdfFeeLines` je `BikeEntry` in `client/src/values.ts`). Die Zeile nennt das Codierverfahren: Aluminium- und
   Stahlrahmen werden per Nadelmarkierung codiert, Carbon-Rahmen und Akkus
   erhalten ausschließlich Sicherheitsetiketten (Anzahl über `ETIKETTEN_ANZAHL`,
   Standard 2). Darunter steht als Zusatzinfo der Preis je weiterem
   Sicherheitsetikett („Jedes weitere Sicherheitsetikett: …“ — die Hälfte des
   Etikettengrundpreises, für den aktuellen Mitgliedsstatus); die Zeile
   erscheint nur, wenn tatsächlich Sicherheitsetiketten verwendet werden, also
-  bei Carbon-Rahmen oder Akku. Der Gebührenblock im PDF zeigt Betrag mit
-  Mitgliedsstatus und Codierverfahren je Position (`pdfFeeLines` in
-  `client/src/values.ts`); die Etikett-Zusatzinfo bleibt der Seite vorbehalten.
-  Bei Carbon-Rahmen steht über dem Gebührenblock der Ausfertigung ADFC
-  zusätzlich in Rot „Achtung Carbon-Rahmen: Keine Nadelmarkierung anbringen“
-  (`carbonWarningText`) — die Kundenausfertigung bleibt ohne diesen Hinweis.
+  bei Carbon-Rahmen oder Akku (bei mehreren Einträgen genügt einer); die
+  Etikett-Zusatzinfo bleibt der Seite vorbehalten. Bei Carbon-Rahmen steht
+  über dem Gebührenblock der Ausfertigung ADFC zusätzlich in Rot „Achtung
+  Carbon-Rahmen: Keine Nadelmarkierung anbringen“ (`carbonWarningText`, je
+  Rad ausgewertet) — die Kundenausfertigung bleibt ohne diesen Hinweis.
 - **Fehlerbericht per E-Mail**: Der Link „Fehler per E-Mail melden“ neben der
   Versionszeile entwirft eine E-Mail mit den Formulareingaben (Textfelder und
-  Toggles, **ohne** Vor-/Nachname und Hausnummer), der Version und der Seiten-URL
+  Toggles, **ohne** Vor-/Nachname und Hausnummer; bei mehreren
+  Fahrrädern/Anhängern ein Block „--- Fahrrad/Anhänger n ---“ je Eintrag), der Version und der Seiten-URL
   — ein reiner `mailto:`-Link, abgeschickt wird erst im Mailprogramm. Der
   Empfänger steht in `FEHLER_EMAIL_ADRESSE` (unabhängig von `ZEIGE_EMAIL` und
   `EMAIL_ADRESSE`); ohne den Schlüssel geht der Bericht an die Projektadresse

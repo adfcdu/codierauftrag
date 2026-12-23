@@ -8,7 +8,7 @@
 
 import { CONFIG } from './configTypes.js';
 import { filledRahmenNummern, rahmenNummerText } from './values.js';
-import type { FormValues } from './values.js';
+import type { BikeEntry, FormValues } from './values.js';
 
 export interface ErrorMailContext {
   /** recipient address, without the mailto: prefix */
@@ -19,12 +19,16 @@ export interface ErrorMailContext {
   url: string;
 }
 
-/** Text fields in the draft, in form order. Vorname, Nachname and Hausnummer
- *  are deliberately absent: the report must not carry the person's identity.
- *  The frame-number rows are dynamic and are appended separately below. */
-const TEXT_ROWS: ReadonlyArray<readonly [keyof FormValues, string]> = [
+/** Owner text fields in the draft, in form order. Vorname, Nachname and
+ *  Hausnummer are deliberately absent: the report must not carry the
+ *  person's identity. */
+const OWNER_TEXT_ROWS: ReadonlyArray<readonly [keyof FormValues, string]> = [
   ['ort', 'Ort'],
   ['strasse', 'Straße'],
+];
+
+/** Bike text fields in the draft, in form order — repeated per bike entry. */
+const BIKE_TEXT_ROWS: ReadonlyArray<readonly [keyof BikeEntry, string]> = [
   ['marke', 'Marke'],
   ['modell', 'Modell'],
   ['farbe', 'Farbe'],
@@ -34,9 +38,8 @@ const TEXT_ROWS: ReadonlyArray<readonly [keyof FormValues, string]> = [
   ['anzGaenge', 'Anzahl Gänge'],
 ];
 
-/** Toggles in the draft, in form order. */
-const TOGGLE_ROWS: ReadonlyArray<readonly [keyof FormValues, string]> = [
-  ['mitglied', 'ADFC-Mitglied'],
+/** Bike toggles in the draft, in form order — repeated per bike entry. */
+const BIKE_TOGGLE_ROWS: ReadonlyArray<readonly [keyof BikeEntry, string]> = [
   ['ebike', 'Pedelec/E-Bike'],
   ['carbonRahmen', 'Carbon-Rahmen'],
   ['akku', 'Akku codieren'],
@@ -54,26 +57,39 @@ export function buildErrorMailBody(values: FormValues, ctx: ErrorMailContext): s
     '--- Eingaben im Formular (ohne Vor-/Nachname und Hausnummer) ---',
     '--- Löschen Sie gerne nicht relevante Zeilen ---',
   ];
-  for (const [key, label] of TEXT_ROWS) {
+  for (const [key, label] of OWNER_TEXT_ROWS) {
     const raw = values[key];
     const text = typeof raw === 'string' ? raw.trim() : '';
     lines.push(`${label}: ${text === '' ? '(leer)' : text}`);
   }
-  // Rahmennummer-Zeilen: eine Zeile je Eintrag mit Inhalt („R-12345
-  // (Sattelrohr)“), bei mehreren Einträgen nummeriert; ganz leere Zeilen
-  // entfallen. Ohne jeden Eintrag eine einzelne „(leer)“-Zeile.
-  const rahmen = filledRahmenNummern(values);
-  if (rahmen.length === 0) {
-    lines.push('Rahmennummer: (leer)');
-  } else {
-    rahmen.forEach((entry, i) => {
-      const label = rahmen.length > 1 ? `Rahmennummer ${i + 1}` : 'Rahmennummer';
-      lines.push(`${label}: ${rahmenNummerText(entry)}`);
-    });
-  }
-  for (const [key, label] of TOGGLE_ROWS) {
-    lines.push(`${label}: ${values[key] === true ? 'ja' : 'nein'}`);
-  }
+  lines.push(`ADFC-Mitglied: ${values.mitglied ? 'ja' : 'nein'}`);
+  // One block per bike/trailer entry; with a single entry no header line —
+  // the draft stays identical to the single-bike format.
+  values.bikes.forEach((bike, bikeIndex) => {
+    if (values.bikes.length > 1) {
+      lines.push('', `--- Fahrrad/Anhänger ${bikeIndex + 1} ---`);
+    }
+    for (const [key, label] of BIKE_TEXT_ROWS) {
+      const raw = bike[key];
+      const text = typeof raw === 'string' ? raw.trim() : '';
+      lines.push(`${label}: ${text === '' ? '(leer)' : text}`);
+    }
+    // Rahmennummer-Zeilen: eine Zeile je Eintrag mit Inhalt („R-12345
+    // (Sattelrohr)“), bei mehreren Einträgen nummeriert; ganz leere Zeilen
+    // entfallen. Ohne jeden Eintrag eine einzelne „(leer)“-Zeile.
+    const rahmen = filledRahmenNummern(bike);
+    if (rahmen.length === 0) {
+      lines.push('Rahmennummer: (leer)');
+    } else {
+      rahmen.forEach((entry, i) => {
+        const label = rahmen.length > 1 ? `Rahmennummer ${i + 1}` : 'Rahmennummer';
+        lines.push(`${label}: ${rahmenNummerText(entry)}`);
+      });
+    }
+    for (const [key, label] of BIKE_TOGGLE_ROWS) {
+      lines.push(`${label}: ${bike[key] === true ? 'ja' : 'nein'}`);
+    }
+  });
   lines.push('', '--- Technische Angaben ---', `Version: ${ctx.version}`, `URL: ${ctx.url}`);
   return lines.join('\r\n');
 }

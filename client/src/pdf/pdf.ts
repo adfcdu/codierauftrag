@@ -6,7 +6,7 @@
 
 import { jsPDF } from 'jspdf';
 import type { AppConfig } from '../configTypes.js';
-import type { FormValues, RahmennummerEntry, StreetcodeState } from '../values.js';
+import type { BikeEntry, FormValues, RahmennummerEntry, StreetcodeState } from '../values.js';
 import {
   barCodeTextAndLabel,
   einParts,
@@ -14,6 +14,7 @@ import {
 } from '../ein.js';
 import {
   carbonWarningText,
+  emptyBike,
   filledRahmenNummern,
   MAX_RAHMENNUMMERN,
   pdfFeeLines,
@@ -191,22 +192,14 @@ export async function buildPdf(
   const parts = einParts(values, state, now);
   const displayedEin = einText(values, state, now);
   const [barcodeContent, barcodeLabel] = barCodeTextAndLabel(values, state, now);
-  // Eigener Anhänger-Pfad: eigenes Dokument, nur dem Fahrrad-PDF nachempfunden.
-  // Für die Anhängercodierung irrelevante Felder (Radtyp, Bauart, Schaltung/
-  // Gänge sowie Pedelec/Carbon/Akku) werden im Anhänger-PDF nicht abgedruckt.
-  const trailer = values.anhaenger;
-  const orderTitle = trailer ? 'Auftrag zur Anhängercodierung' : 'Auftrag zur Fahrradcodierung';
-  const contractGenitive = trailer ? 'Anhängers' : 'Fahrrades';
-  const batteryOrEmpty = !trailer && config.zeigeAkku ? ' (optional auch den Akku)' : '';
-  const legalSubject = trailer
-    ? 'der von mir zur Codierung gebrachte Anhänger'
-    : 'das von mir zur Codierung gebrachte Fahrrad';
-  const legalObject = trailer ? 'mein Anhänger' : 'mein Fahrrad';
-  const carbonWarning = carbonWarningText(config, values);
-  // Gedruckte Rahmennummern: nur Zeilen mit Inhalt, höchstens
-  // MAX_RAHMENNUMMERN — das Formular erzwingt das Limit bereits, die Kappe
-  // schützt das feste PDF-Layout zusätzlich bei handgestrickten QR-Werten.
-  const rahmenEntries = filledRahmenNummern(values).slice(0, MAX_RAHMENNUMMERN);
+  // Die EIN ist die persönliche Nummer der Eigentümer*in (keine
+  // Rad-Komponente) — alle Seitenpaare tragen dieselbe EIN und denselben
+  // Barcode; die Rahmennummer unterscheidet die einzelnen Räder.
+  // Pro Rad ein Seitenpaar (Ausfertigung ADFC + Kundin/Kunde); bei
+  // PDF_NUR_EINE_SEITE eine Seite je Rad. Die Fahrraddaten (Anhänger-Pfad,
+  // Gebührenrahmen, Carbon-Warnung, Rahmennummern) werden je Seite aus dem
+  // eigenen BikeEntry abgeleitet — siehe page().
+  const bikes = values.bikes.length > 0 ? values.bikes : [emptyBike()];
 
   const baseUrl =
     overrides.footerUrl ??
@@ -497,13 +490,30 @@ export async function buildPdf(
   }
 
   let firstPageDrawn = false;
-  function page(copyText: string, optimalLogoFontSize: number): void {
+  function page(copyText: string, optimalLogoFontSize: number, bike: BikeEntry): void {
     // jsPDF starts with an empty page 1. The first page() call draws on the
     // existing page, later calls add new ones.
     if (firstPageDrawn) {
       doc.addPage(undefined, 'portrait');
     }
     firstPageDrawn = true;
+
+    // Eigener Anhänger-Pfad je Rad: für die Anhängercodierung irrelevante
+    // Felder (Radtyp, Bauart, Schaltung/Gänge sowie Pedelec/Carbon/Akku)
+    // werden im Anhänger-PDF nicht abgedruckt.
+    const trailer = bike.anhaenger;
+    const orderTitle = trailer ? 'Auftrag zur Anhängercodierung' : 'Auftrag zur Fahrradcodierung';
+    const contractGenitive = trailer ? 'Anhängers' : 'Fahrrades';
+    const batteryOrEmpty = !trailer && config.zeigeAkku ? ' (optional auch den Akku)' : '';
+    const legalSubject = trailer
+      ? 'der von mir zur Codierung gebrachte Anhänger'
+      : 'das von mir zur Codierung gebrachte Fahrrad';
+    const legalObject = trailer ? 'mein Anhänger' : 'mein Fahrrad';
+    const carbonWarning = carbonWarningText(config, bike);
+    // Gedruckte Rahmennummern: nur Zeilen mit Inhalt, höchstens
+    // MAX_RAHMENNUMMERN — das Formular erzwingt das Limit bereits, die Kappe
+    // schützt das feste PDF-Layout zusätzlich bei handgestrickten QR-Werten.
+    const rahmenEntries = filledRahmenNummern(bike).slice(0, MAX_RAHMENNUMMERN);
 
     // CODIERAUFTRAG box (first cell lands at the 10 mm margins)
     cell(10, 10, 72, 13, 'CODIERAUFTRAG', { align: 'C', border: true, fontSize: 18, bold: true });
@@ -655,9 +665,9 @@ export async function buildPdf(
       pdfPlainHeader(118, 'Anhänger:');
       // drei gleich breite Felder über die volle Zeilenbreite — bündig mit
       // dem Rahmennummer-Block darunter
-      pdfDataBox(PAGEWIDTH / 3, 'Marke:', values.marke);
-      pdfDataBox(PAGEWIDTH / 3, 'Modell:', values.modell);
-      pdfDataBox(PAGEWIDTH / 3, 'Farbe:', values.farbe);
+      pdfDataBox(PAGEWIDTH / 3, 'Marke:', bike.marke);
+      pdfDataBox(PAGEWIDTH / 3, 'Modell:', bike.modell);
+      pdfDataBox(PAGEWIDTH / 3, 'Farbe:', bike.farbe);
       pdfRahmennummerBox(rahmenEntries);
     } else {
       // Fahrrad-Pfad — Zeilenordnung: 1. Marke/Modell/Farbe, 2. Typ/Bauart/
@@ -666,18 +676,18 @@ export async function buildPdf(
         118,
         'Fahrrad:',
         'Pedelec/E-Bike:',
-        values.ebike,
-        config.zeigeCarbonRahmen ? { label: 'Carbon-Rahmen:', value: values.carbonRahmen } : undefined,
+        bike.ebike,
+        config.zeigeCarbonRahmen ? { label: 'Carbon-Rahmen:', value: bike.carbonRahmen } : undefined,
       );
-      pdfDataBox(PAGEWIDTH / 3, 'Marke:', values.marke);
-      pdfDataBox(PAGEWIDTH / 3, 'Modell:', values.modell);
-      pdfDataBox(PAGEWIDTH / 3, 'Farbe:', values.farbe);
-      pdfDataBox(PAGEWIDTH / 3, 'Typ:', values.typ);
-      pdfDataBox(PAGEWIDTH / 3, 'Bauart:', values.art);
+      pdfDataBox(PAGEWIDTH / 3, 'Marke:', bike.marke);
+      pdfDataBox(PAGEWIDTH / 3, 'Modell:', bike.modell);
+      pdfDataBox(PAGEWIDTH / 3, 'Farbe:', bike.farbe);
+      pdfDataBox(PAGEWIDTH / 3, 'Typ:', bike.typ);
+      pdfDataBox(PAGEWIDTH / 3, 'Bauart:', bike.art);
       pdfDataBox(
         PAGEWIDTH / 3,
         'Schaltung:',
-        (values.anzGaenge ? `${values.anzGaenge} Gang ` : '') + values.schaltung,
+        (bike.anzGaenge ? `${bike.anzGaenge} Gang ` : '') + bike.schaltung,
       );
       pdfRahmennummerBox(rahmenEntries);
     }
@@ -720,8 +730,8 @@ export async function buildPdf(
       idRows > 0 ? (idRows - 1) * CHECK_ROW_PITCH + lh12 + 2 * BOX_PAD_V : 0;
     // Gebührenrahmen vorab vermessen (12 pt wie beim Zeichnen). Lange
     // Methoden-Zeilen brechen an der Rahmenbreite um, der Rahmen wächst mit
-    // der umgebrochenen Zeilenzahl.
-    const feeLines = pdfFeeLines(config, values);
+    // der umgebrochenen Zeilenzahl. Je Seite die Gebühr des eigenen Rads.
+    const feeLines = pdfFeeLines(config, values.mitglied, bike);
     setFont(12, 'normal');
     const drawnLines = feeLines.flatMap((line) => doc.splitTextToSize(line, feeWidth));
     const feeHeight = drawnLines.length * lh12;
@@ -904,10 +914,13 @@ export async function buildPdf(
   const optimalLogoFontSize = optimizeFontsize(doc, config.logoText, 35 * LOGO_SCALE, 0.5, 6, 20);
 
   if (config.pdfNurEineSeite) {
-    page('', optimalLogoFontSize);
+    for (const bike of bikes) page('', optimalLogoFontSize, bike);
   } else {
-    page('Ausfertigung ADFC', optimalLogoFontSize);
-    page(CUSTOMER_COPY_LABEL, optimalLogoFontSize);
+    // Seitenpaar je Rad: Ausfertigung ADFC + Ausfertigung Kundin/Kunde.
+    for (const bike of bikes) {
+      page('Ausfertigung ADFC', optimalLogoFontSize, bike);
+      page(CUSTOMER_COPY_LABEL, optimalLogoFontSize, bike);
+    }
   }
 
   return { doc, qrOmitted };

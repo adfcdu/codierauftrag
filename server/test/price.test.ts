@@ -2,7 +2,9 @@
  * Preiszeile — das Codierverfahren in der Preisleiste (client/src/values.ts).
  * CONFIG kommt über den echten Konfigurationsweg (parseConfig →
  * buildPublicConfig), damit der Test auch den ETIKETTEN_ANZAHL-Hop zum Client
- * abdeckt.
+ * abdeckt. Bei mehreren Fahrrad/Anhänger-Einträgen zeigt die Formular-Zeile
+ * die Gesamtsumme, der PDF-Gebührenrahmen je Seitenpaar die Gebühr des
+ * eigenen Rads (computeBikePrice/pdfFeeLines je BikeEntry).
  */
 
 import { describe, expect, it } from 'vitest';
@@ -11,12 +13,14 @@ import { setConfig } from '../../client/src/configTypes.js';
 import type { AppConfig } from '../../client/src/configTypes.js';
 import {
   carbonWarningText,
+  computeTotalPrice,
+  emptyBike,
   extraEtikettNoteText,
   extraEtikettPriceText,
   pdfFeeLines,
   priceLineText,
 } from '../../client/src/values.js';
-import type { FormValues } from '../../client/src/values.js';
+import type { BikeEntry, FormValues } from '../../client/src/values.js';
 import { parseConfig } from '../src/config/parseConfig.js';
 import { buildPublicConfig } from '../src/routes/config.js';
 import { envFixture } from './helpers/fixtures.js';
@@ -31,27 +35,23 @@ function useConfig(overrides: Record<string, string | undefined> = {}): AppConfi
   return config;
 }
 
-function values(overrides: Partial<FormValues> = {}): FormValues {
+function bike(overrides: Partial<BikeEntry> = {}): BikeEntry {
+  return { ...emptyBike(), ...overrides };
+}
+
+/** Owner-Overrides (vorname…mitglied, bikes) landen am FormValues, alle
+ *  übrigen (marke…anhaenger) am ersten BikeEntry — so bleiben die
+ *  Single-Bike-Aufrufe lesbar. */
+function values(overrides: Partial<FormValues> & Partial<BikeEntry> = {}): FormValues {
+  const { vorname, nachname, ort, strasse, hausnr, mitglied, bikes, ...bikeRest } = overrides;
   return {
-    vorname: '',
-    nachname: '',
-    ort: '',
-    strasse: '',
-    hausnr: '',
-    marke: '',
-    modell: '',
-    farbe: '',
-    typ: '',
-    art: '',
-    schaltung: '',
-    anzGaenge: '',
-    rahmenNummern: [],
-    mitglied: false,
-    ebike: false,
-    carbonRahmen: false,
-    akku: false,
-    anhaenger: false,
-    ...overrides,
+    vorname: vorname ?? '',
+    nachname: nachname ?? '',
+    ort: ort ?? '',
+    strasse: strasse ?? '',
+    hausnr: hausnr ?? '',
+    mitglied: mitglied ?? false,
+    bikes: bikes ?? [{ ...emptyBike(), ...bikeRest }],
   };
 }
 
@@ -116,14 +116,72 @@ describe('priceLineText — the coding method named in the price bar', () => {
   });
 });
 
-describe('pdfFeeLines — the PDF fee block mirrors the price bar', () => {
-  it('names the fee with the member status and the coding method', () => {
+describe('multi-bike orders — total in the form, per-bike fee in the PDF', () => {
+  it('shows the total price line for several entries', () => {
+    useConfig();
+    // 20,00 (Fahrrad) + 5,00 (Carbon = Etikettengrundpreis) + 20,00 (Anhänger)
+    const v = values({ bikes: [bike(), bike({ carbonRahmen: true }), bike({ anhaenger: true })] });
+    expect(priceLineText(v)).toBe(
+      'Codiergebühr gesamt: 45,00 € (3 Fahrräder/Anhänger, Nichtmitglied)',
+    );
+    expect(computeTotalPrice(v)).toBe(45);
+  });
+
+  it('sums the member prices across entries', () => {
+    useConfig();
+    // 5,00 + (5,00 + 2,50 Akku) = 12,50
+    const v = values({ mitglied: true, bikes: [bike(), bike({ akku: true })] });
+    expect(computeTotalPrice(v)).toBe(12.5);
+    expect(priceLineText(v)).toBe(
+      'Codiergebühr gesamt: 12,50 € (2 Fahrräder/Anhänger, Mitglied)',
+    );
+  });
+
+  it('keeps the single-bike wording for exactly one entry', () => {
+    useConfig();
+    expect(priceLineText(values({ bikes: [bike({ carbonRahmen: true })] }))).toBe(
+      'Codiergebühr: Fahrrad (2 Sicherheitsetiketten): 5,00 € (Nichtmitglied)',
+    );
+  });
+
+  it('computes the PDF fee lines per bike, not per order', () => {
     const config = useConfig();
-    expect(pdfFeeLines(config, values())).toEqual([
+    const v = values({ bikes: [bike(), bike({ carbonRahmen: true })] });
+    expect(pdfFeeLines(config, v.mitglied, v.bikes[0])).toEqual([
       'Gebühr: 20,00 € (Nichtmitglied)',
       'für Codierung von Fahrrad (Nadelmarkierung)',
     ]);
-    expect(pdfFeeLines(config, values({ mitglied: true }))).toEqual([
+    expect(pdfFeeLines(config, v.mitglied, v.bikes[1])).toEqual([
+      'Gebühr: 5,00 € (Nichtmitglied)',
+      'für Codierung von Fahrrad (2 Sicherheitsetiketten)',
+    ]);
+  });
+
+  it('warns about carbon only on the page pair of the carbon bike', () => {
+    const config = useConfig();
+    const v = values({ bikes: [bike(), bike({ carbonRahmen: true })] });
+    expect(carbonWarningText(config, v.bikes[0])).toBe('');
+    expect(carbonWarningText(config, v.bikes[1])).toBe(
+      'Achtung Carbon-Rahmen:\nKeine Nadelmarkierung anbringen',
+    );
+  });
+
+  it('shows the extra-label note when any entry uses Sicherheitsetiketten', () => {
+    useConfig();
+    const note = 'Jedes weitere Sicherheitsetikett: 2,50 €';
+    expect(extraEtikettNoteText(values({ bikes: [bike(), bike({ akku: true })] }))).toBe(note);
+    expect(extraEtikettNoteText(values({ bikes: [bike(), bike()] }))).toBe('');
+  });
+});
+
+describe('pdfFeeLines — the PDF fee block mirrors the price bar (per bike)', () => {
+  it('names the fee with the member status and the coding method', () => {
+    const config = useConfig();
+    expect(pdfFeeLines(config, false, bike())).toEqual([
+      'Gebühr: 20,00 € (Nichtmitglied)',
+      'für Codierung von Fahrrad (Nadelmarkierung)',
+    ]);
+    expect(pdfFeeLines(config, true, bike())).toEqual([
       'Gebühr: 5,00 € (Mitglied)',
       'für Codierung von Fahrrad (Nadelmarkierung)',
     ]);
@@ -131,7 +189,7 @@ describe('pdfFeeLines — the PDF fee block mirrors the price bar', () => {
 
   it('names the Sicherheitsetiketten for a carbon frame', () => {
     const config = useConfig();
-    expect(pdfFeeLines(config, values({ carbonRahmen: true, akku: true }))).toEqual([
+    expect(pdfFeeLines(config, false, bike({ carbonRahmen: true, akku: true }))).toEqual([
       'Gebühr: 10,00 € (Nichtmitglied)',
       'für Codierung von Fahrrad (2 Sicherheitsetiketten) + Akku (2 Sicherheitsetiketten)',
     ]);
@@ -139,7 +197,7 @@ describe('pdfFeeLines — the PDF fee block mirrors the price bar', () => {
 
   it('keeps the frame method for the Akku and follows the member status', () => {
     const config = useConfig();
-    expect(pdfFeeLines(config, values({ mitglied: true, akku: true }))).toEqual([
+    expect(pdfFeeLines(config, true, bike({ akku: true }))).toEqual([
       'Gebühr: 7,50 € (Mitglied)',
       'für Codierung von Fahrrad (Nadelmarkierung) + Akku (2 Sicherheitsetiketten)',
     ]);
@@ -147,7 +205,7 @@ describe('pdfFeeLines — the PDF fee block mirrors the price bar', () => {
 
   it('appends the VAT lines when ZEIGE_UMSATZSTEUER=true', () => {
     const config = useConfig({ ZEIGE_UMSATZSTEUER: 'true', UMSATZSTEUER_PROZENT: '7' });
-    expect(pdfFeeLines(config, values({ mitglied: true }))).toEqual([
+    expect(pdfFeeLines(config, true, bike())).toEqual([
       'Gebühr: 5,00 € (Mitglied)',
       'für Codierung von Fahrrad (Nadelmarkierung)',
       'MwSt: 7,0%, Steuerbetrag: 0,33 €',
@@ -157,30 +215,30 @@ describe('pdfFeeLines — the PDF fee block mirrors the price bar', () => {
 
   it('drops the fee amount but keeps the coding method when PREISE_ANZEIGEN=false', () => {
     const config = useConfig({ PREISE_ANZEIGEN: 'false' });
-    expect(pdfFeeLines(config, values({ carbonRahmen: true }))).toEqual([
+    expect(pdfFeeLines(config, false, bike({ carbonRahmen: true }))).toEqual([
       'Codierung von Fahrrad (2 Sicherheitsetiketten)',
     ]);
   });
 });
 
-describe('carbonWarningText — the warning above the PDF fee block', () => {
+describe('carbonWarningText — the warning above the PDF fee block (per bike)', () => {
   it('warns against the Nadelmarkierung for a carbon frame', () => {
     const config = useConfig();
-    expect(carbonWarningText(config, values({ carbonRahmen: true }))).toBe(
+    expect(carbonWarningText(config, bike({ carbonRahmen: true }))).toBe(
       'Achtung Carbon-Rahmen:\nKeine Nadelmarkierung anbringen',
     );
   });
 
   it('stays empty for an aluminium/steel frame, the Akku and a trailer', () => {
     const config = useConfig();
-    expect(carbonWarningText(config, values())).toBe('');
-    expect(carbonWarningText(config, values({ akku: true }))).toBe('');
-    expect(carbonWarningText(config, values({ anhaenger: true, carbonRahmen: true }))).toBe('');
+    expect(carbonWarningText(config, bike())).toBe('');
+    expect(carbonWarningText(config, bike({ akku: true }))).toBe('');
+    expect(carbonWarningText(config, bike({ anhaenger: true, carbonRahmen: true }))).toBe('');
   });
 
   it('stays empty when ZEIGE_CARBONRAHMEN=false hides the carbon coding', () => {
     const config = useConfig({ ZEIGE_CARBONRAHMEN: 'false' });
-    expect(carbonWarningText(config, values({ carbonRahmen: true }))).toBe('');
+    expect(carbonWarningText(config, bike({ carbonRahmen: true }))).toBe('');
   });
 });
 
