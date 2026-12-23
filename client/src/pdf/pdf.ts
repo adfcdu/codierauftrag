@@ -550,19 +550,21 @@ export async function buildPdf(
       doc.setTextColor(0, 0, 0);
     }
 
-    // EIN value row at y=37 (values above, labels below — do not swap); 6 mm unter
-    // dem Kopie-Label (endet y=31) — die alte Warnzeile, die hier früher stand, ist
-    // in die rechte Spalte über den Barcode gewandert. Zellen zeigen einDisplayParts:
-    // roh bei behaltenen Umlauten, sonst transliteriert wie der Barcode-Inhalt.
-    cell(10, 37, 13, 7, parts.kz, { align: 'C', border: true, fontSize: 12 });
-    cell(23, 37, 12, 7, parts.subCode, { align: 'C', border: true, fontSize: 12 });
-    cell(35, 37, 16, 7, parts.str, { align: 'C', border: true, fontSize: 12 });
-    cell(51, 37, 12, 7, parts.hs, { align: 'C', border: true, fontSize: 12 });
-    cell(63, 37, 10, 7, parts.ini, { align: 'C', border: true, fontSize: 12 });
+    // EIN value row at y=34 (values above, labels below — do not swap); 3 mm unter
+    // dem Kopie-Label (endet y=31) — nach oben gerückt (war y=37), damit unter der
+    // Labelzeile Platz für beide Hinweise bleibt (Umlaut-Hinweis + QR-Hinweis mit
+    // Pfeil). Die alte Warnzeile, die hier früher stand, ist in die rechte Spalte
+    // über den Barcode gewandert. Zellen zeigen einDisplayParts: roh bei behaltenen
+    // Umlauten, sonst transliteriert wie der Barcode-Inhalt.
+    cell(10, 34, 13, 7, parts.kz, { align: 'C', border: true, fontSize: 12 });
+    cell(23, 34, 12, 7, parts.subCode, { align: 'C', border: true, fontSize: 12 });
+    cell(35, 34, 16, 7, parts.str, { align: 'C', border: true, fontSize: 12 });
+    cell(51, 34, 12, 7, parts.hs, { align: 'C', border: true, fontSize: 12 });
+    cell(63, 34, 10, 7, parts.ini, { align: 'C', border: true, fontSize: 12 });
     if (config.inklusiveJahr) {
-      cell(73, 37, 9, 7, parts.jahr ?? '', { align: 'C', border: true, fontSize: 12 });
+      cell(73, 34, 9, 7, parts.jahr ?? '', { align: 'C', border: true, fontSize: 12 });
     }
-    // label row below at y=44 (gray fill, 5 mm cells)
+    // label row below at y=41 (gray fill, 5 mm cells)
     const labels: Array<[string, number]> = [
       ['Kennz', 13],
       ['AGS', 12],
@@ -573,7 +575,7 @@ export async function buildPdf(
     if (config.inklusiveJahr) labels.push(['Jahr', 9]);
     let lx = 10;
     for (const [label, w] of labels) {
-      cell(lx, 44, w, 5, label, { align: 'C', border: true, fill: [192, 192, 192], fontSize: 7 });
+      cell(lx, 41, w, 5, label, { align: 'C', border: true, fill: [192, 192, 192], fontSize: 7 });
       lx += w;
     }
 
@@ -581,21 +583,46 @@ export async function buildPdf(
     // verwendet werden — nur auf der ADFC-Ausfertigung (gleiche Kopien-Bedingung
     // wie die Warnung oben): die angezeigte EIN ist dann wie der Barcode-Inhalt
     // transliteriert, die manuelle Eingabe-Warnung entfällt in diesem Modus
-    // komplett. Platz: Labelzeile endet y=49, QR-Hinweis beginnt y=52 — eine
-    // 6-pt-Zeile (2,65 mm) passt dazwischen (Glyphen-Abstand ~0,8 mm).
+    // komplett. Platz: Labelzeile endet y=46, Hinweis bei y=48 (2 mm Luft),
+    // QR-Hinweis beginnt y=53 — dazwischen passen die 6-pt-Zeile (2,65 mm) und
+    // ~2,4 mm Abstand (Glyphen-Abstand ~3,2 mm).
     const einNote = einBoxNoteText();
     if (einNote && copyText !== CUSTOMER_COPY_LABEL) {
-      justifiedText(LEFT_X, 49.2, einNote, 6, 72);
+      justifiedText(LEFT_X, 48, einNote, 6, 64);
     }
 
-    // QR note (verbatim) + QR code — both omitted when the capacity guard falls through
+    // QR note + QR code — both omitted when the capacity guard falls through.
+    // The note runs at 8 pt in a narrowed 64 mm column (wraps to two lines);
+    // the strip freed on the right holds a subtle arrow pointing at the QR
+    // frame: thin 0.3 mm shaft, small head, tip 4 mm left of the frame (x=85).
+    // The arrow is vertically centered on the whole note block (justifiedText
+    // returns the block height), so it stays right of the block however many
+    // lines the note wraps to.
     if (!qrOmitted) {
-      justifiedText(
+      const noteHeight = justifiedText(
         LEFT_X,
-        52,
-        'Zum erneuten Aufruf der Website, ohne die Daten neu eingeben zu müssen: QR-Code® scannen. Dieser enthält alle Daten, ohne dass sie auf der Website gespeichert werden.',
-        6,
-        72,
+        53,
+        'QR-Code scannen, um Daten zu korrigieren oder wiederzuverwenden.',
+        8,
+        64,
+      );
+      const arrowY = 53 + noteHeight / 2;
+      const arrowTailX = LEFT_X + 64 + 2; // 2 mm right of the note block
+      const arrowTipX = 81; // 4 mm left of the QR frame (x=85)
+      const arrowHeadLen = 2.5;
+      const arrowHalfH = 0.9;
+      doc.setDrawColor(0, 0, 0);
+      doc.setFillColor(0, 0, 0);
+      doc.setLineWidth(0.3);
+      doc.line(arrowTailX, arrowY, arrowTipX - arrowHeadLen, arrowY);
+      doc.triangle(
+        arrowTipX - arrowHeadLen,
+        arrowY - arrowHalfH,
+        arrowTipX - arrowHeadLen,
+        arrowY + arrowHalfH,
+        arrowTipX,
+        arrowY,
+        'F',
       );
       // the padded canvas (symbol + 4-module quiet zone) fills the 51×51 cell;
       // the quiet zone becomes 4·51/(n+8) ≈ 2.4 mm
