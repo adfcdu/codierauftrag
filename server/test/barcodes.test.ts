@@ -221,10 +221,13 @@ describe('binarytext im echten Encoder (bwip-js raw) — die Option kommt an', (
 describe('Codeword-Ebene — dekodierte Scanner-Bytes (SIC-Prinzip: FNC4 + Latin-1-Wert − 128)', () => {
   it('mit binarytext dekodiert der Barcode exakt die Latin-1-Bytes des Inhalts', () => {
     const config = useConfig(); // code128 + UMLAUTE_IM_BARCODE=true → binarytext
-    // Ä → [C4] ist genau der Fall der SIC-Anleitung (\xD5\x44 = FNC4 + 44hex);
-    // ß separat, dazu ein Umlaut-Lauf (FNC4-Latch) und die EIN-Form mit
+    // Enthält die Beispiele der SIC-Anleitung E1 v2.2.3.4 S. 4 ('üABC', Einzel-
+    // umlaute, Umlaut-Lauf 'ÄÖÜäöü', 'Ä1Ö2Ü3ä4ö5ü6'): unser Generator reproduziert
+    // deren Wert-Zeichen-Labels (D, V, \, d, v, |, |ABC, DV\dv|, D1V2\3d4v5|6) und
+    // liefert dekodiert exakt die Latin-1-Bytes. Ä → [C4] ist genau der
+    // Anleitungsfall (\xD5\x44 = FNC4 + 44hex); ß separat; dazu die EIN-Form mit
     // Set-C-Ziffernblöcken und einzelnen FNC4-Shifts je Umlaut.
-    for (const content of ['Ä', 'Ö', 'Ü', 'ä', 'ö', 'ü', 'ß', 'AÄB', 'ÄÖÜäöüß', 'DU0002135091ßÖ26', 'DU0002135091JG26']) {
+    for (const content of ['Ä', 'Ö', 'Ü', 'ä', 'ö', 'ü', 'ß', 'AÄB', 'üABC', 'ÄÖÜäöü', 'ÄÖÜäöüß', 'Ä1Ö2Ü3ä4ö5ü6', 'DU0002135091ßÖ26', 'DU0002135091JG26']) {
       // Latin-1-Byte = Codepoint (alle Zeichen hier < U+0100)
       const expected = [...content].map((ch) => ch.codePointAt(0) ?? 0);
       expect(decodeC128(rawSbs(config, content)), content).toEqual(expected);
