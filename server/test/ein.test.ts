@@ -107,6 +107,24 @@ describe('barCodeTextAndLabel — umlauts per effective switch', () => {
     expect(einBoxNoteText()).toBeNull(); // kein Hinweis bei behaltenen Umlauten
   });
 
+  it('QR + UMLAUTE_IM_BARCODE=true: ßÖ kept (native UTF-8 im QR, kein FNC4) — Anzeige == Code', () => {
+    useConfig({ BARCODE_TYP: 'QR' });
+    const [content, label] = barCodeTextAndLabel(v(), state, NOW);
+    expect(content).toBe('DU0002135091ßÖ26');
+    expect(label).toBe(content);
+    expect(einDisplayText(v(), state, NOW)).toBe(content); // Anzeige == Code → keine Warnzeile
+    expect(einDisplayParts(v(), state, NOW).ini).toBe('ßÖ');
+    expect(einBoxNoteText()).toBeNull();
+  });
+
+  it('QR + UMLAUTE_IM_BARCODE=false: transliteriert wie bei den 1D-Typen', () => {
+    useConfig({ BARCODE_TYP: 'QR', UMLAUTE_IM_BARCODE: 'false' });
+    const [content] = barCodeTextAndLabel(v(), state, NOW);
+    expect(content).toBe('DU0002135091SO26');
+    expect(einDisplayText(v(), state, NOW)).toBe(content);
+    expect(einBoxNoteText()).toBe('Umlaute/Akzente werden nicht verwendet.');
+  });
+
   it('UMLAUTE_IM_BARCODE=false: Anzeige transliteriert wie der Barcode (ßÖ → SO) — keine Warnzeile, Hinweis unter dem EIN-Kasten', () => {
     useConfig({ UMLAUTE_IM_BARCODE: 'false' });
     const [content] = barCodeTextAndLabel(v(), state, NOW);
@@ -137,6 +155,8 @@ describe('barCodeTextAndLabel — umlauts per effective switch', () => {
       { UMLAUTE_IM_BARCODE: 'false' },
       { BARCODE_TYP: 'CODE39' },
       { BARCODE_TYP: 'CODE39EXT', UMLAUTE_IM_BARCODE: 'true' },
+      { BARCODE_TYP: 'QR' },
+      { BARCODE_TYP: 'QR', UMLAUTE_IM_BARCODE: 'false' },
     ]) {
       useConfig(overrides);
       const v2 = values({ vorname: 'Jörg', nachname: 'Gross' });
@@ -173,5 +193,17 @@ describe('einDisplayParts/einDisplayText — Anzeige folgt dem Umlaut-Schalter',
       expect(einDisplayText(val, state, NOW)).toBe(barCodeTextAndLabel(val, state, NOW)[0]);
       expect(einBoxNoteText()).not.toBeNull();
     }
+  });
+
+  it('QR: Anzeige roh bei Flag true (UTF-8 im QR), transliteriert bei false', () => {
+    useConfig({ BARCODE_TYP: 'QR', UMLAUTE_IM_BARCODE: 'true' });
+    const val = values({ vorname: 'Änna', nachname: 'Ökar' });
+    expect(einDisplayText(val, state, NOW)).toBe(barCodeTextAndLabel(val, state, NOW)[0]);
+    expect(einDisplayParts(val, state, NOW).ini).toBe('ÄÖ');
+    expect(einBoxNoteText()).toBeNull();
+
+    useConfig({ BARCODE_TYP: 'QR', UMLAUTE_IM_BARCODE: 'false' });
+    expect(einDisplayText(val, state, NOW)).toBe(barCodeTextAndLabel(val, state, NOW)[0]);
+    expect(einBoxNoteText()).not.toBeNull();
   });
 });

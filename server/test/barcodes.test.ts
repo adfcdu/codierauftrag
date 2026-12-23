@@ -22,7 +22,7 @@ import bwipjs from '@bwip-js/browser';
 
 import { barcodeKeepsUmlauts, setConfig } from '../../client/src/configTypes.js';
 import type { AppConfig } from '../../client/src/configTypes.js';
-import { build1DOptions } from '../../client/src/pdf/barcodes.js';
+import { build1DOptions, render1DBarcode, renderEinCode } from '../../client/src/pdf/barcodes.js';
 import { parseConfig } from '../src/config/parseConfig.js';
 import { buildPublicConfig } from '../src/routes/config.js';
 import { envFixture } from './helpers/fixtures.js';
@@ -241,5 +241,70 @@ describe('Codeword-Ebene — dekodierte Scanner-Bytes (SIC-Prinzip: FNC4 + Latin
       expect(decodeC128(rawSbs(config, content)), content).toEqual(expected);
     }
     expect(decodeC128(rawSbs(config, 'Ä'))).toEqual([0xc3, 0x84]); // nicht Latin-1 [0xc4]
+  });
+});
+
+describe('renderEinCode — Dispatch auf BARCODE_TYP (echter bwip-js-Encoder, Fake-Canvas)', () => {
+  /** Fake-Canvas: Der Klassenname muss HTMLCanvasElement sein (bwip-js-IsCanvas-
+   *  Check); die Bitmap-Dimensionen werden aufgezeichnet, toDataURL liefert einen
+   *  Marker statt eines echten PNG. */
+  class HTMLCanvasElement {
+    width = 0;
+    height = 0;
+    dims: { w: number; h: number } | null = null;
+
+    getContext() {
+      return {
+        fillStyle: '',
+        setTransform() {},
+        clearRect() {},
+        fillRect() {},
+        getImageData: (_x: number, _y: number, w: number, h: number) => {
+          this.width = w;
+          this.height = h;
+          this.dims = { w, h };
+          return { data: new Uint8ClampedArray(w * h * 4), width: w, height: h };
+        },
+        putImageData() {},
+      };
+    }
+
+    toDataURL() {
+      return 'data:image/png;base64,fake';
+    }
+  }
+
+  it('QR-Typ: quadratischer QR mit der EIN; 1D-Typen: breite Balken', () => {
+    const content = 'DU0002135091SO26';
+
+    const qrCanvas = new HTMLCanvasElement();
+    const qrUrl = renderEinCode(useConfig({ BARCODE_TYP: 'QR' }), content, {
+      createCanvas: () => qrCanvas as never,
+    });
+    expect(qrUrl).toBe('data:image/png;base64,fake');
+    expect(qrCanvas.dims).not.toBeNull();
+    expect(qrCanvas.dims!.w).toBe(qrCanvas.dims!.h); // QR ist quadratisch
+
+    const barCanvas = new HTMLCanvasElement();
+    const barUrl = renderEinCode(useConfig(), content, {
+      createCanvas: () => barCanvas as never,
+    });
+    expect(barUrl).toBe('data:image/png;base64,fake');
+    expect(barCanvas.dims!.w).toBeGreaterThan(barCanvas.dims!.h); // 1D-Balken sind breit
+  });
+
+  it('QR mit behaltenen Umlauten rendert (native UTF-8, kein binarytext nötig)', () => {
+    const canvas = new HTMLCanvasElement();
+    const url = renderEinCode(useConfig({ BARCODE_TYP: 'QR' }), 'DU0002135091ßÖ26', {
+      createCanvas: () => canvas as never,
+    });
+    expect(url).toBe('data:image/png;base64,fake');
+    expect(canvas.dims!.w).toBe(canvas.dims!.h);
+  });
+
+  it('render1DBarcode weist den QR-Typ zurück (Dispatch gehört zu renderEinCode)', () => {
+    expect(() => render1DBarcode(useConfig({ BARCODE_TYP: 'QR' }), 'DU0002135091SO26')).toThrow(
+      /renderEinCode/,
+    );
   });
 });

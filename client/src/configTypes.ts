@@ -44,7 +44,7 @@ export interface AppConfig {
   banner1Url: string;
   banner2Url: string;
   banner3Url: string;
-  barcodeTyp: 'code128' | 'code39' | 'code39ext';
+  barcodeTyp: 'code128' | 'code39' | 'code39ext' | 'qr';
   includeBarcodeCheck: boolean;
   umlauteImBarcode: boolean;
   inklusiveJahr: boolean;
@@ -60,10 +60,14 @@ export function setConfig(config: AppConfig): void {
 }
 
 /**
- * Effective umlaut switch for the 1D barcode content: Latin-1 chars (äöüß…) are
- * kept only with Code 128 (bwip-js encodes them via FNC4). Code 39/39EXT can do
- * ASCII only, so there the accent map always applies and the flag is ignored.
+ * Effective umlaut switch for the EIN code content: Latin-1 chars (äöüß…) are
+ * kept with Code 128 (bwip-js encodes them via FNC4) and with QR (native
+ * UTF-8, no FNC4 needed). Code 39/39EXT can do ASCII only, so there the
+ * accent map always applies and the flag is ignored.
  */
 export function barcodeKeepsUmlauts(): boolean {
-  return CONFIG.umlauteImBarcode && CONFIG.barcodeTyp === 'code128';
+  return (
+    CONFIG.umlauteImBarcode &&
+    (CONFIG.barcodeTyp === 'code128' || CONFIG.barcodeTyp === 'qr')
+  );
 }

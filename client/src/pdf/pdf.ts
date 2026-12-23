@@ -22,7 +22,7 @@ import {
   rahmenNummerText,
 } from '../values.js';
 import { encodeUrl } from '../qr.js';
-import { render1DBarcode, renderQrCode } from './barcodes.js';
+import { renderEinCode, renderQrCode } from './barcodes.js';
 import type { BarcodeDeps } from './barcodes.js';
 
 const LEFT_X = 9;
@@ -74,16 +74,28 @@ function lineMetrics(fontSizePt: number): { lh: number; cap: number; desc: numbe
   };
 }
 
-/** 1D-Barcode-Spalte in der rechten Spalte unter dem Logo: rechte Kante bündig
- *  mit dem Inhaltssatz (RIGHT_X), linke Kante 4,5 mm rechts des QR-Rahmens
- *  (endet x=136) — der Abstand dient zugleich als Quiet Zone, das bwip-js-PNG
- *  bringt keine eigene mit. */
+/** EIN-Code-Spalte (1D-Barcode oder QR) in der rechten Spalte unter dem Logo:
+ *  rechte Kante bündig mit dem Inhaltssatz (RIGHT_X), linke Kante 4,5 mm
+ *  rechts des QR-Rahmens (endet x=136) — der Abstand dient zugleich als
+ *  Quiet Zone, das bwip-js-PNG bringt keine eigene mit. */
 const BARCODE_X = 140.5;
 const BARCODE_W = RIGHT_X - BARCODE_X; // 60.5
+/** Top edge of the EIN-code block in the right column (mm). */
+const EIN_CODE_TOP = 41;
 /** 1D barcode: bars band height (mm) inside the BARCODE_W×19 cell. */
 const BARCODE_BAR_H = 15.5;
 /** 1D barcode label size (pt) — jsPDF helvetica, drawn by this module. */
 const BARCODE_LABEL_SIZE = 8;
+/** Label line top (mm) — identical in every mode, directly under the code
+ *  (1.5 mm below the 1D bar band, which ends at 56.5). */
+const EIN_LABEL_TOP = 58;
+/** QR mode (BARCODE_TYP=QR): the square EIN-QR grows UPWARD from the label —
+ *  bottom at EIN_LABEL_TOP − 1.5 (same gap as the 1D bar band), top at y=33
+ *  (the logo block ends ≈ y=31). When the umlaut warning fires it occupies
+ *  y 33..39.2, so the QR top drops to EIN_CODE_TOP in that case (see
+ *  umlautWarning in page()). */
+const EIN_QR_TOP = 33;
+const EIN_QR_BOTTOM = EIN_LABEL_TOP - 1.5; // 56.5
 /**
  * Logo block scale: image (58.588×22 at 140,12) + logo text cell (35×8 at 163,25)
  * are scaled as ONE unit around the block origin, so the text stays attached to
@@ -537,13 +549,16 @@ export async function buildPdf(
     // Nur auf der ADFC-Ausfertigung (bei PDF_NUR_EINE_SEITE ist die eine Seite
     // copyText='' und ebenfalls die ADFC-Seite — Konvention wie bei den ADFC-
     // Checkboxen: alles außer der Kunden-Ausfertigung): Warnung knapp über dem
-    // 1D-Barcode (y=41), klein und umgebrochen in der rechten Spalte. Feuert nur
-    // noch bei Abweichung Anzeige ≠ Barcode-Inhalt — nach der Display-
-    // Transliteration (einDisplayParts) ist das nur noch bei behaltenen Umlauten
-    // mit Zeichen außerhalb Latin-1 möglich; bei deaktivierten Umlauten ist
-    // Anzeige == Barcode-Inhalt und stattdessen steht der Hinweis unter dem
-    // EIN-Kasten (siehe unten).
-    if (copyText !== CUSTOMER_COPY_LABEL && displayedEin !== barcodeLabel) {
+    // EIN-Code, klein und umgebrochen in der rechten Spalte (y 33..39.2).
+    // Feuert nur noch bei Abweichung Anzeige ≠ Barcode-Inhalt — nach der
+    // Display-Transliteration (einDisplayParts) ist das nur noch bei
+    // behaltenen Umlauten mit Zeichen außerhalb Latin-1 möglich (z. B.
+    // Initialen wie „Ā" mit Transliterations-Eintrag); bei deaktivierten
+    // Umlauten ist Anzeige == Barcode-Inhalt und stattdessen steht der
+    // Hinweis unter dem EIN-Kasten (siehe unten). Die Bedingung steuert
+    // außerdem die QR-Oberkante unten (Warnung belegt den Platz über y=41).
+    const umlautWarning = copyText !== CUSTOMER_COPY_LABEL && displayedEin !== barcodeLabel;
+    if (umlautWarning) {
       // gleiche Warn-Rot wie die Seite (#b3261e) — satter als RGB-Rot
       doc.setTextColor(179, 38, 30);
       justifiedText(
@@ -660,20 +675,41 @@ export async function buildPdf(
     });
     doc.setTextColor(0, 0, 0);
 
-    // 1D barcode at (BARCODE_X,41), cell BARCODE_W×19: the oversampled PNG scales
-    // into the cell; the right edge is flush with the content margin (RIGHT_X =
+    // EIN code at (BARCODE_X,EIN_CODE_TOP): the oversampled PNG scales into
+    // the cell; the right edge is flush with the content margin (RIGHT_X =
     // 201 → 9 mm paper margin like every other element), the left edge keeps
     // 4.5 mm distance to the QR frame right edge (x=136) — that gap is the
     // scanner quiet zone, the bwip-js PNG has none of its own.
+    // BARCODE_TYP=QR replaces the 1D bars with a QR of the same EIN string:
+    // square, centered in the cell, growing upward from the label into the
+    // free space below the logo (top drops to EIN_CODE_TOP when the umlaut
+    // warning occupies y 33..39.2).
     // bwip-js renders the bars only; the label is drawn by jsPDF in the PDF's
     // own font (helvetica 8) — bwip-js cannot use it: its text engine knows the
     // built-in OCR fonts or a TTF registered via loadFont, while jsPDF's
     // helvetica is a base-14 PDF font with no font file.
-    const barcodeDataUrl = render1DBarcode(config, barcodeContent, overrides.barcodeDeps);
-    doc.addImage(barcodeDataUrl, 'PNG', BARCODE_X, 41, BARCODE_W, BARCODE_BAR_H);
-    // label: helvetica 8, justified across the barcode cell — exakt der Barcode-Inhalt
-    // (AO bei ASCII-Fold, ÄÖ bei FNC4). Eigenes Label, weil bwip-js nur Balken malt.
-    // Zeilen-Top y=58: 1.5 mm Abstand unter dem Balkenband (endet jetzt y=56.5)
+    const qrMode = config.barcodeTyp === 'qr';
+    const einCodeDataUrl = renderEinCode(config, barcodeContent, overrides.barcodeDeps);
+    if (einCodeDataUrl) {
+      if (qrMode) {
+        const qrTop = umlautWarning ? EIN_CODE_TOP : EIN_QR_TOP;
+        const qrSize = EIN_QR_BOTTOM - qrTop;
+        doc.addImage(
+          einCodeDataUrl,
+          'PNG',
+          BARCODE_X + (BARCODE_W - qrSize) / 2,
+          qrTop,
+          qrSize,
+          qrSize,
+        );
+      } else {
+        doc.addImage(einCodeDataUrl, 'PNG', BARCODE_X, EIN_CODE_TOP, BARCODE_W, BARCODE_BAR_H);
+      }
+    }
+    // label: helvetica 8, justified across the EIN-code cell — exakt der kodierte
+    // Inhalt (AO bei ASCII-Fold, ÄÖ bei FNC4 bzw. UTF-8 im QR). Eigenes Label,
+    // weil bwip-js nur Balken malt. Zeilen-Top y=58 in jedem Modus: 1.5 mm
+    // Abstand unter dem Code (1D-Balkenband endet y=56.5, QR-Unterkante ebenso).
     setFont(BARCODE_LABEL_SIZE);
     const labelChars = [...barcodeContent];
     const charWidths = labelChars.map((ch) => doc.getTextWidth(ch));
@@ -682,7 +718,7 @@ export async function buildPdf(
       labelChars.length > 1 ? (BARCODE_W - labelTextWidth) / (labelChars.length - 1) : 0;
     let labelX =
       labelChars.length > 1 ? BARCODE_X : BARCODE_X + (BARCODE_W - labelTextWidth) / 2;
-    const labelBaseline = lineBaseline(58, BARCODE_LABEL_SIZE);
+    const labelBaseline = lineBaseline(EIN_LABEL_TOP, BARCODE_LABEL_SIZE);
     for (let i = 0; i < labelChars.length; i++) {
       if (labelChars[i] !== ' ') {
         doc.text(labelChars[i], labelX, labelBaseline, { baseline: 'alphabetic' });

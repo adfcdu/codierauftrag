@@ -192,7 +192,7 @@ describe('parseConfig — error classes (German messages, aggregated, sorted by 
     ['error-banner-too-long.env', 'BANNER_1_TEXT', 'darf höchstens 300 Zeichen lang sein'],
     ['error-barcode-c128a.env', 'BARCODE_TYP', 'C128A wird nicht mehr unterstützt — bitte CODE128 verwenden.'],
     ['error-barcode-c39plus.env', 'BARCODE_TYP', 'C39+ wird nicht mehr unterstützt — bitte CODE39EXT verwenden.'],
-    ['error-barcode-unknown.env', 'BARCODE_TYP', 'muss CODE128, CODE39 oder CODE39EXT sein'],
+    ['error-barcode-unknown.env', 'BARCODE_TYP', 'muss CODE128, CODE39, CODE39EXT oder QR sein'],
     ['error-boolean-legacy-ja.env', 'ZEIGE_AKKU', 'migrieren'],
     ['error-boolean-invalid.env', 'ZEIGE_EMAIL', `muss 'true' oder 'false' sein`],
     ['error-tz-invalid.env', 'TZ', 'muss eine gültige Zeitzone sein (z. B. Europe/Berlin)'],
@@ -381,6 +381,14 @@ describe('parseConfig — error classes (German messages, aggregated, sorted by 
     if ('errors' in c39eplus) return;
     expect(c39eplus.config.barcodeTyp).toBe('code39ext');
     expect(c39eplus.config.includeBarcodeCheck).toBe(true); // C39E+ adds the check character
+  });
+
+  it('QR is accepted as BARCODE_TYP (EIN as QR code instead of 1D bars)', () => {
+    const qr = parseConfig(envFixture('valid-barcode-qr.env'));
+    expect('errors' in qr).toBe(false);
+    if ('errors' in qr) return;
+    expect(qr.config.barcodeTyp).toBe('qr');
+    expect(qr.config.includeBarcodeCheck).toBe(false);
   });
 
   it('reports multiple errors at once, sorted by key', () => {

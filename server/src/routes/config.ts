@@ -43,7 +43,7 @@ export interface PublicConfig {
   banner1Url: string;
   banner2Url: string;
   banner3Url: string;
-  barcodeTyp: 'code128' | 'code39' | 'code39ext';
+  barcodeTyp: 'code128' | 'code39' | 'code39ext' | 'qr';
   includeBarcodeCheck: boolean;
   umlauteImBarcode: boolean;
   inklusiveJahr: boolean;

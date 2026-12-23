@@ -44,7 +44,7 @@ export interface ParsedConfig {
   banner1Url: string; // '' = Banner ist kein Link
   banner2Url: string; // '' = Banner ist kein Link
   banner3Url: string; // '' = Banner ist kein Link
-  barcodeTyp: 'code128' | 'code39' | 'code39ext';
+  barcodeTyp: 'code128' | 'code39' | 'code39ext' | 'qr';
   includeBarcodeCheck: boolean; // true iff C39E+
   umlauteImBarcode: boolean;
   inklusiveJahr: boolean;
@@ -390,12 +390,14 @@ export function parseConfig(env: Record<string, string | undefined>): ParseConfi
     } else if (v === 'C39E+') {
       barcodeTyp = 'code39ext';
       includeBarcodeCheck = true;
+    } else if (v === 'QR') {
+      barcodeTyp = 'qr';
     } else if (v === 'C128A') {
       err('BARCODE_TYP', `C128A wird nicht mehr unterstützt — bitte CODE128 verwenden.`);
     } else if (v === 'C39+') {
       err('BARCODE_TYP', `C39+ wird nicht mehr unterstützt — bitte CODE39EXT verwenden.`);
     } else {
-      err('BARCODE_TYP', `muss CODE128, CODE39 oder CODE39EXT sein`);
+      err('BARCODE_TYP', `muss CODE128, CODE39, CODE39EXT oder QR sein`);
     }
   }
 

@@ -20,7 +20,10 @@ export interface BarcodeDeps {
   createCanvas?: () => BarcodeCanvas;
 }
 
-const ENCODERS: Record<AppConfig['barcodeTyp'], (canvas: never, opts: unknown) => void> = {
+/** 1D encoder types — 'qr' is dispatched to the QR encoder instead. */
+type OneDBarcodeTyp = Exclude<AppConfig['barcodeTyp'], 'qr'>;
+
+const ENCODERS: Record<OneDBarcodeTyp, (canvas: never, opts: unknown) => void> = {
   code128: code128 as unknown as (canvas: never, opts: unknown) => void,
   code39: code39 as unknown as (canvas: never, opts: unknown) => void,
   code39ext: code39ext as unknown as (canvas: never, opts: unknown) => void,
@@ -53,14 +56,16 @@ export function build1DOptions(config: AppConfig, barcodeContent: string): Recor
   };
 }
 
-/** 1D barcode: frozen render options. */
+/** 1D barcode: frozen render options. 'qr' is rejected — use renderEinCode. */
 export function render1DBarcode(
   config: AppConfig,
   barcodeContent: string,
   deps?: BarcodeDeps,
 ): string {
+  const typ = config.barcodeTyp;
+  if (typ === 'qr') throw new Error('render1DBarcode: BARCODE_TYP=QR gehört zu renderEinCode');
   const canvas = makeCanvas(deps);
-  ENCODERS[config.barcodeTyp](canvas as never, build1DOptions(config, barcodeContent));
+  ENCODERS[typ](canvas as never, build1DOptions(config, barcodeContent));
   return canvas.toDataURL('image/png');
 }
 
@@ -78,10 +83,10 @@ export interface QrRenderResult {
  * the bwip-js padding unit is scale px while a QR module is 2·scale px
  * → 8 units = 4 modules.
  */
-export function buildQrOptions(url: string, eclevel: 'M' | 'L'): Record<string, unknown> {
+export function buildQrOptions(text: string, eclevel: 'M' | 'L'): Record<string, unknown> {
   // eclevel is a qrcode-encoder option the bwip-js types don't declare (passes through)
   return {
-    text: url,
+    text,
     eclevel,
     paddingleft: 8,
     paddingright: 8,
@@ -91,15 +96,34 @@ export function buildQrOptions(url: string, eclevel: 'M' | 'L'): Record<string, 
   };
 }
 
-export function renderQrCode(url: string, deps?: BarcodeDeps): QrRenderResult | null {
+export function renderQrCode(text: string, deps?: BarcodeDeps): QrRenderResult | null {
   for (const eclevel of ['M', 'L'] as const) {
     try {
       const canvas = makeCanvas(deps);
-      qrcode(canvas as never, buildQrOptions(url, eclevel) as unknown as Parameters<typeof qrcode>[1]);
+      qrcode(canvas as never, buildQrOptions(text, eclevel) as unknown as Parameters<typeof qrcode>[1]);
       return { dataUrl: canvas.toDataURL('image/png'), eclevel };
     } catch {
       // capacity error → try the next level
     }
   }
   return null;
+}
+
+/**
+ * EIN code image for the PDF — dispatches on BARCODE_TYP: the 1D barcode
+ * (code128/code39/code39ext) or, with 'qr', a QR code holding the same EIN
+ * string. Kept umlauts need no FNC4 in the QR: bwip-js encodes the string
+ * as UTF-8, which QR decoders read natively (unlike the SIC 1D scanner).
+ * Null only when the QR capacity guard fell through — practically
+ * unreachable for the short, fixed-length EIN.
+ */
+export function renderEinCode(
+  config: AppConfig,
+  barcodeContent: string,
+  deps?: BarcodeDeps,
+): string | null {
+  if (config.barcodeTyp === 'qr') {
+    return renderQrCode(barcodeContent, deps)?.dataUrl ?? null;
+  }
+  return render1DBarcode(config, barcodeContent, deps);
 }
