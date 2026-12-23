@@ -74,7 +74,13 @@ function lineMetrics(fontSizePt: number): { lh: number; cap: number; desc: numbe
   };
 }
 
-/** 1D barcode: bars band height (mm) inside the 65×19 cell. */
+/** 1D-Barcode-Spalte in der rechten Spalte unter dem Logo: rechte Kante bündig
+ *  mit dem Inhaltssatz (RIGHT_X), linke Kante 4,5 mm rechts des QR-Rahmens
+ *  (endet x=136) — der Abstand dient zugleich als Quiet Zone, das bwip-js-PNG
+ *  bringt keine eigene mit. */
+const BARCODE_X = 140.5;
+const BARCODE_W = RIGHT_X - BARCODE_X; // 60.5
+/** 1D barcode: bars band height (mm) inside the BARCODE_W×19 cell. */
 const BARCODE_BAR_H = 15.5;
 /** 1D barcode label size (pt) — jsPDF helvetica, drawn by this module. */
 const BARCODE_LABEL_SIZE = 8;
@@ -541,11 +547,11 @@ export async function buildPdf(
       // gleiche Warn-Rot wie die Seite (#b3261e) — satter als RGB-Rot
       doc.setTextColor(179, 38, 30);
       justifiedText(
-        140,
+        BARCODE_X,
         33,
         'Umlaute/Akzente nicht im Barcode enthalten - Code manuell am Codiergerät eingeben!',
         7,
-        65,
+        BARCODE_W,
       );
       doc.setTextColor(0, 0, 0);
     }
@@ -634,14 +640,14 @@ export async function buildPdf(
     }
 
     // Logo-Block (Bild + Logotext als Einheit) skaliert auf LOGO_SCALE, in der rechten
-    // Spalte zentriert (Barcode-Spalte x 140.5..205.5, Breite 65 → Block-X ≈ 145.2):
+    // Spalte zentriert (Barcode-Spalte x 140.5..201, Breite 60.5 → Block-X ≈ 140.65):
     // Bild 58.588×22, Textzelle 35×8 mit Offset (23,13) relativ zum Bild — wie im
     // Originallayout, nur kleiner, damit darunter der Umlaut-Hinweis Platz hat.
     // Reine Box-Zentrierung wirkt verschoben nach rechts: Der Schwerpunkt des
     // Bildinhalts liegt ~2.39 mm rechts der Bildmitte (dunkles „adfc“-Wortzeichen
     // vs. hellem Kreis, gemessen im PNG) — den Block um diesen Anteil (skaliert)
     // nach links schieben, damit er optisch über dem Barcode zentriert ist.
-    const logoX = 140.5 + (65 - 58.588 * LOGO_SCALE) / 2 - 2.39 * LOGO_SCALE;
+    const logoX = BARCODE_X + (BARCODE_W - 58.588 * LOGO_SCALE) / 2 - 2.39 * LOGO_SCALE;
     doc.addImage(logoDataUrl, 'PNG', logoX, 10, 58.588 * LOGO_SCALE, 22 * LOGO_SCALE);
     setFont(optimalLogoFontSize, 'normal');
     doc.setTextColor(15, 75, 124);
@@ -654,16 +660,18 @@ export async function buildPdf(
     });
     doc.setTextColor(0, 0, 0);
 
-    // 1D barcode at (140.5,41), cell 65×19: the oversampled PNG scales into the
-    // cell; the cell is horizontally centered between the QR frame right edge
-    // (x=136) and the page edge (x=210) → 4.5 mm margin on each side.
+    // 1D barcode at (BARCODE_X,41), cell BARCODE_W×19: the oversampled PNG scales
+    // into the cell; the right edge is flush with the content margin (RIGHT_X =
+    // 201 → 9 mm paper margin like every other element), the left edge keeps
+    // 4.5 mm distance to the QR frame right edge (x=136) — that gap is the
+    // scanner quiet zone, the bwip-js PNG has none of its own.
     // bwip-js renders the bars only; the label is drawn by jsPDF in the PDF's
     // own font (helvetica 8) — bwip-js cannot use it: its text engine knows the
     // built-in OCR fonts or a TTF registered via loadFont, while jsPDF's
     // helvetica is a base-14 PDF font with no font file.
     const barcodeDataUrl = render1DBarcode(config, barcodeContent, overrides.barcodeDeps);
-    doc.addImage(barcodeDataUrl, 'PNG', 140.5, 41, 65, BARCODE_BAR_H);
-    // label: helvetica 8, justified across the 65 mm cell — exakt der Barcode-Inhalt
+    doc.addImage(barcodeDataUrl, 'PNG', BARCODE_X, 41, BARCODE_W, BARCODE_BAR_H);
+    // label: helvetica 8, justified across the barcode cell — exakt der Barcode-Inhalt
     // (AO bei ASCII-Fold, ÄÖ bei FNC4). Eigenes Label, weil bwip-js nur Balken malt.
     // Zeilen-Top y=58: 1.5 mm Abstand unter dem Balkenband (endet jetzt y=56.5)
     setFont(BARCODE_LABEL_SIZE);
@@ -671,9 +679,9 @@ export async function buildPdf(
     const charWidths = labelChars.map((ch) => doc.getTextWidth(ch));
     const labelTextWidth = charWidths.reduce((sum, w) => sum + w, 0);
     const labelGap =
-      labelChars.length > 1 ? (65 - labelTextWidth) / (labelChars.length - 1) : 0;
+      labelChars.length > 1 ? (BARCODE_W - labelTextWidth) / (labelChars.length - 1) : 0;
     let labelX =
-      labelChars.length > 1 ? 140.5 : 140.5 + (65 - labelTextWidth) / 2;
+      labelChars.length > 1 ? BARCODE_X : BARCODE_X + (BARCODE_W - labelTextWidth) / 2;
     const labelBaseline = lineBaseline(58, BARCODE_LABEL_SIZE);
     for (let i = 0; i < labelChars.length; i++) {
       if (labelChars[i] !== ' ') {
