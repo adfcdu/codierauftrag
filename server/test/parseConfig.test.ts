@@ -49,6 +49,8 @@ describe('parseConfig — valid fixtures', () => {
     expect(c.umlauteImBarcode).toBe(false);
     expect(c.inklusiveJahr).toBe(true);
     expect(c.zeitzone).toBe('Europe/Berlin');
+    expect(c.codeSource).toBe('upstream'); // default
+    expect(c.apiUrl).toBe(''); // unused when codeSource=upstream
     expect(c.cacheMaxAgeDays).toBe(90);
     expect(c.cacheTypoDays).toBe(90);
     expect(c.cachePurgeMaxAgeDays).toBe(365);
@@ -68,6 +70,8 @@ describe('parseConfig — valid fixtures', () => {
     expect(c.inklusiveJahr).toBe(true);
     expect(c.port).toBe(8080);
     expect(c.zeitzone).toBe('Europe/Berlin'); // silent default
+    expect(c.codeSource).toBe('upstream'); // default
+    expect(c.apiUrl).toBe('');
     expect(c.upstreamUrls).toEqual([
       'https://fa-technik-adfc.de/fein',
       'https://codierung.adfc-hessen.de/code/ein',
@@ -367,6 +371,53 @@ describe('parseConfig — error classes (German messages, aggregated, sorted by 
     if (!('errors' in bad)) return;
     expect(bad.errors).toContainEqual({ key: 'RATE_LIMIT_PER_HOUR', reason: 'muss eine ganze Zahl sein' });
     expect(bad.errors).toContainEqual({ key: 'UPSTREAM_BUDGET_PER_DAY', reason: 'muss eine ganze Zahl sein' });
+  });
+
+  it('CODE_SOURCE: defaults to upstream, accepts api, rejects invalid values', () => {
+    const base = envFixture('minimal-valid.env');
+
+    // default
+    const def = parseConfig(base);
+    expect('errors' in def).toBe(false);
+    if ('errors' in def) return;
+    expect(def.config.codeSource).toBe('upstream');
+    expect(def.config.apiUrl).toBe('');
+
+    // api mode with URL
+    const api = parseConfig({ ...base, CODE_SOURCE: 'api', API_URL: 'https://api.example.invalid/code' });
+    expect('errors' in api).toBe(false);
+    if ('errors' in api) return;
+    expect(api.config.codeSource).toBe('api');
+    expect(api.config.apiUrl).toBe('https://api.example.invalid/code');
+
+    // api mode without URL → error
+    const apiNoUrl = parseConfig({ ...base, CODE_SOURCE: 'api' });
+    expect('errors' in apiNoUrl).toBe(true);
+    if (!('errors' in apiNoUrl)) return;
+    expect(apiNoUrl.errors).toContainEqual({
+      key: 'API_URL',
+      reason: 'darf nicht leer sein, wenn CODE_SOURCE=api',
+    });
+
+    // invalid CODE_SOURCE value
+    const bad = parseConfig({ ...base, CODE_SOURCE: 'bogus' });
+    expect('errors' in bad).toBe(true);
+    if (!('errors' in bad)) return;
+    expect(bad.errors).toContainEqual({
+      key: 'CODE_SOURCE',
+      reason: `muss 'upstream' oder 'api' sein`,
+    });
+
+    // invalid API_URL format (even when unused)
+    const badUrl = parseConfig({ ...base, API_URL: 'not-a-url' });
+    expect('errors' in badUrl).toBe(true);
+
+    // API_URL ignored (but format-validated) when codeSource=upstream
+    const ignored = parseConfig({ ...base, API_URL: 'https://api.example.invalid/code' });
+    expect('errors' in ignored).toBe(false);
+    if ('errors' in ignored) return;
+    expect(ignored.config.codeSource).toBe('upstream');
+    expect(ignored.config.apiUrl).toBe('');
   });
 
   it('C128B and C39E+ are accepted', () => {

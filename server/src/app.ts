@@ -20,6 +20,7 @@ import { StreetcodeCache } from './services/cache.js';
 import { createDailyBudget } from './services/budget.js';
 import type { DailyBudget } from './services/budget.js';
 import { createUpstreamClient } from './services/upstream.js';
+import { createApiClient } from './services/api.js';
 import type { UpstreamClient } from './services/upstream.js';
 import { createRateLimiter } from './services/rateLimit.js';
 import { logError, logInfo } from './services/logger.js';
@@ -107,14 +108,23 @@ export async function createApp(opts: AppOptions = {}): Promise<CreateAppResult>
   });
   budget.purge();
 
-  const upstream = createUpstreamClient({
-    urls: config.upstreamUrls,
-    version,
-    fetchFn: opts.fetchFn,
-    now: opts.now,
-    breakerFailureThreshold: config.breakerFailureThreshold,
-    breakerCooldownMs: config.breakerCooldownMs,
-  });
+  const upstream: UpstreamClient = config.codeSource === 'api'
+    ? createApiClient({
+        urls: [config.apiUrl],
+        version,
+        fetchFn: opts.fetchFn,
+        now: opts.now,
+        breakerFailureThreshold: config.breakerFailureThreshold,
+        breakerCooldownMs: config.breakerCooldownMs,
+      })
+    : createUpstreamClient({
+        urls: config.upstreamUrls,
+        version,
+        fetchFn: opts.fetchFn,
+        now: opts.now,
+        breakerFailureThreshold: config.breakerFailureThreshold,
+        breakerCooldownMs: config.breakerCooldownMs,
+      });
   const limiter = createRateLimiter(
     [
       { windowMs: 60_000, limit: config.rateLimitPerMinute },

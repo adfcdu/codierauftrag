@@ -51,7 +51,9 @@ export interface ParsedConfig {
   // infra
   port: number;
   zeitzone: string; // validated IANA name
-  upstreamUrls: string[]; // primary first
+  codeSource: 'upstream' | 'api'; // toggle: legacy HTML scraping vs. new JSON API
+  upstreamUrls: string[]; // primary first (used when codeSource='upstream')
+  apiUrl: string; // '' when codeSource='upstream'; required when codeSource='api'
   cacheEnabled: boolean;
   cacheDbPath: string;
   cacheMaxAgeDays: number;
@@ -428,6 +430,17 @@ export function parseConfig(env: Record<string, string | undefined>): ParseConfi
     }
   }
 
+  // CODE_SOURCE: 'upstream' (default, legacy HTML scraping) or 'api' (new JSON API)
+  let codeSource: ParsedConfig['codeSource'] = 'upstream';
+  if (!isUnset('CODE_SOURCE')) {
+    const v = raw('CODE_SOURCE')!.trim().toLowerCase();
+    if (v === 'upstream' || v === 'api') {
+      codeSource = v;
+    } else {
+      err('CODE_SOURCE', `muss 'upstream' oder 'api' sein`);
+    }
+  }
+
   let upstreamUrls = ['https://fa-technik-adfc.de/fein', 'https://codierung.adfc-hessen.de/code/ein'];
   if (!isUnset('UPSTREAM_URLS')) {
     const list = raw('UPSTREAM_URLS')!
@@ -447,6 +460,19 @@ export function parseConfig(env: Record<string, string | undefined>): ParseConfi
     } else {
       err('UPSTREAM_URLS', `muss eine Komma-Liste gültiger http(s)-URLs sein`);
     }
+  }
+
+  // API_URL: required when CODE_SOURCE=api, ignored otherwise
+  let apiUrl = '';
+  if (codeSource === 'api') {
+    if (isUnset('API_URL')) {
+      err('API_URL', `darf nicht leer sein, wenn CODE_SOURCE=api`);
+    } else {
+      apiUrl = url('API_URL') ?? '';
+    }
+  } else if (!isUnset('API_URL')) {
+    // format-validate even when unused
+    url('API_URL');
   }
 
   let cacheDbPath = '/data/codierauftrag-cache.sqlite';
@@ -560,7 +586,9 @@ export function parseConfig(env: Record<string, string | undefined>): ParseConfi
     inklusiveJahr,
     port,
     zeitzone,
+    codeSource,
     upstreamUrls,
+    apiUrl,
     cacheEnabled,
     cacheDbPath,
     cacheMaxAgeDays,
