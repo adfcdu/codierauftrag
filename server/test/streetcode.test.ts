@@ -612,6 +612,187 @@ describe('GET /api/streetcode — stale fallback', () => {
   });
 });
 
+describe('GET /api/streetcode — stale-while-revalidate', () => {
+  const cityPayload: CitySinglePayload = {
+    state: 'single',
+    city: 'Duisburg',
+    plateCode: 'DU',
+    subCode: '00',
+    ags: '05112000',
+  };
+  const streetPayload: StreetSinglePayload = {
+    state: 'single',
+    city: 'Duisburg',
+    plateCode: 'DU',
+    subCode: '00',
+    ags: '05112000',
+    street: ALTSTADT,
+    streetCode: '01944',
+  };
+
+  it('expired rows are served immediately without waiting; one shared background POST revalidates and refreshes the cache', async () => {
+    const stub = makeStub();
+    let t = 1_700_000_000_000;
+    // gate the upstream so the revalidation cannot settle until released —
+    // proves the responses do not wait for it and that concurrent requests
+    // share one background flight (single-flight dedupe)
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const calls: string[] = [];
+    const gatedFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push(String(url));
+      await gate;
+      return stub.fetchFn(url, init);
+    }) as typeof fetch;
+
+    const app = await makeApp({ UPSTREAM_URLS: 'https://stub/fein' }, { fetchFn: gatedFetch, now: () => t });
+    app.cache.writeCitySingle('duisburg', 'duisburg', cityPayload);
+    const key = fold(ALTSTADT);
+    app.cache.writeStreetSingle('05112000', key, key, streetPayload);
+    const seededAt = app.cache.getCityStale('duisburg')!.lastCheck;
+    t += 91 * DAY; // rows go stale (freshness window 90 d)
+
+    const url = `/api/streetcode?${q({ city: 'Duisburg', street: ALTSTADT })}`;
+    const results = await Promise.all(
+      Array.from({ length: 5 }, () => app.app.inject({ method: 'GET', url })),
+    );
+    // all five answered from the stale rows while the upstream call is still gated
+    for (const r of results) {
+      expect(r.statusCode).toBe(200);
+      expect(r.json()).toMatchObject({
+        state: 'single',
+        street: ALTSTADT,
+        streetCode: '01944',
+        stale: true,
+      });
+    }
+    expect(calls).toHaveLength(1); // one shared background flight
+
+    // release → the background POST revalidates and refreshes both rows
+    release();
+    await vi.waitFor(() => {
+      expect(app.cache.getCityStale('duisburg')!.lastCheck).toBeGreaterThan(seededAt);
+      expect(app.cache.getStreetStale('05112000', key)!.lastCheck).toBeGreaterThan(seededAt);
+    });
+    expect(calls).toHaveLength(1);
+
+    // next request is a fresh cache hit — no stale flag, no new upstream call
+    const fresh = await app.app.inject({ method: 'GET', url });
+    expect(fresh.statusCode).toBe(200);
+    expect(fresh.json().stale).toBeUndefined();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('ags follow-up with an expired street row: stale answer immediately, background GET revalidates', async () => {
+    const stub = makeStub();
+    let t = 1_700_000_000_000;
+    const app = await makeApp({ UPSTREAM_URLS: 'https://stub/fein' }, { fetchFn: stub.fetchFn, now: () => t });
+    const key = fold(ALTSTADT);
+    app.cache.writeStreetSingle('05112000', key, key, streetPayload);
+    const seededAt = app.cache.getStreetStale('05112000', key)!.lastCheck;
+    t += 91 * DAY;
+
+    const url = `/api/streetcode?${q({ city: 'Duisburg', street: ALTSTADT, ags: '05112000' })}`;
+    const res = await app.app.inject({ method: 'GET', url });
+    expect(res.statusCode).toBe(200);
+    // stale: true proves the fast path — the foreground GET would answer fresh
+    expect(res.json()).toMatchObject({ state: 'single', streetCode: '01944', stale: true });
+    expect(stub.calls).toHaveLength(1);
+    expect(stub.calls[0].method).toBe('GET'); // background follow-up, never a re-POST
+
+    await vi.waitFor(() => {
+      expect(app.cache.getStreetStale('05112000', key)!.lastCheck).toBeGreaterThan(seededAt);
+    });
+    const fresh = await app.app.inject({ method: 'GET', url });
+    expect(fresh.json().stale).toBeUndefined();
+    expect(stub.calls).toHaveLength(1);
+  });
+
+  it('incomplete stale data (city row without street row) falls through to the foreground cold POST', async () => {
+    const stub = makeStub();
+    let t = 1_700_000_000_000;
+    const app = await makeApp({ UPSTREAM_URLS: 'https://stub/fein' }, { fetchFn: stub.fetchFn, now: () => t });
+    app.cache.writeCitySingle('duisburg', 'duisburg', cityPayload);
+    t += 91 * DAY;
+
+    const res = await app.app.inject({
+      method: 'GET',
+      url: `/api/streetcode?${q({ city: 'Duisburg', street: ALTSTADT })}`,
+    });
+    // no stale street row → fast path not taken; the foreground POST answers fresh
+    expect(res.statusCode).toBe(200);
+    expect(res.json().stale).toBeUndefined();
+    expect(res.json().streetCode).toBe('01944');
+    expect(stub.calls).toHaveLength(1);
+    expect(stub.calls[0].method).toBe('POST');
+  });
+
+  it('budget exhausted: stale answer is served and the background revalidation spends nothing', async () => {
+    const stub = makeStub();
+    let t = 1_700_000_000_000;
+    const app = await makeApp(
+      { UPSTREAM_URLS: 'https://stub/fein', UPSTREAM_BUDGET_PER_DAY: '1' },
+      { fetchFn: stub.fetchFn, now: () => t },
+    );
+    app.cache.writeCitySingle('duisburg', 'duisburg', cityPayload);
+    const key = fold(ALTSTADT);
+    app.cache.writeStreetSingle('05112000', key, key, streetPayload);
+    t += 91 * DAY;
+
+    // spend the daily budget on a different, uncached city
+    const spent = await app.app.inject({
+      method: 'GET',
+      url: `/api/streetcode?${q({ city: 'Friedberg', street: 'Unbekannte Straße' })}`,
+    });
+    expect(spent.statusCode).toBe(200);
+    expect(app.budget.used()).toBe(1);
+
+    const res = await app.app.inject({
+      method: 'GET',
+      url: `/api/streetcode?${q({ city: 'Duisburg', street: ALTSTADT })}`,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().stale).toBe(true);
+    expect(stub.calls).toHaveLength(1); // revalidation refused by the budget — no call
+    expect(app.budget.used()).toBe(1);
+  });
+
+  it('open circuit breaker: stale answer is served and no revalidation call goes out', async () => {
+    let t = 1_700_000_000_000;
+    // records before throwing — makeStub.fail() throws before recording
+    const calls: string[] = [];
+    const fetchFn = (async (url: RequestInfo | URL) => {
+      calls.push(String(url));
+      throw new Error('down');
+    }) as typeof fetch;
+    const app = await makeApp(
+      { UPSTREAM_URLS: 'https://stub/fein', BREAKER_FAILURE_THRESHOLD: '1' },
+      { fetchFn, now: () => t },
+    );
+    app.cache.writeCitySingle('duisburg', 'duisburg', cityPayload);
+    const key = fold(ALTSTADT);
+    app.cache.writeStreetSingle('05112000', key, key, streetPayload);
+    t += 91 * DAY;
+
+    const failed = await app.app.inject({
+      method: 'GET',
+      url: `/api/streetcode?${q({ city: 'Failburg', street: 'x' })}`,
+    });
+    expect(failed.statusCode).toBe(502); // opens the breaker (threshold 1)
+    expect(calls).toHaveLength(1);
+
+    const res = await app.app.inject({
+      method: 'GET',
+      url: `/api/streetcode?${q({ city: 'Duisburg', street: ALTSTADT })}`,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().stale).toBe(true);
+    expect(calls).toHaveLength(1); // breaker open → no background call
+  });
+});
+
 describe('circuit breaker', () => {
   it('after 5 consecutive upstream failures, calls are skipped during the cool-off', async () => {
     let t = 1_700_000_000_000;

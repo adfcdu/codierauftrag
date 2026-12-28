@@ -1,6 +1,13 @@
 /**
  * GET /api/streetcode — resolution semantics, single-flight, timeout/stale
  * fallback, cache writes, response states, candidate ordering.
+ *
+ * Stale-while-revalidate: when the freshness window has expired but a stale
+ * row fully answers the request, the stale answer is served immediately
+ * (stale: true) and the upstream call revalidates in the background under
+ * the same single-flight key — the 4–14 s upstream latency never blocks the
+ * user. Only complete answers take the fast path; stale street candidate
+ * lists are never served (same rule as the failure fallback chains).
  */
 
 import { Type } from '@sinclair/typebox';
@@ -257,6 +264,57 @@ export function createResolver(deps: ResolverDeps) {
     }
   }
 
+  // ── stale-while-revalidate (background revalidation) ──
+
+  /**
+   * Fire the upstream call in the background under the same single-flight key
+   * the foreground path uses. Breaker and budget are respected (a refused
+   * call simply leaves the stale row in place); cache is written only on
+   * success, and nothing here may ever produce an unhandled rejection.
+   */
+  function revalidateInBackground(
+    key: string,
+    call: () => Promise<Resolved>,
+    onSuccess: (resolved: Resolved) => void,
+  ): void {
+    const flight = singleFlight(key, async (): Promise<FlightOutcome> => {
+      if (deps.upstream.isOpen()) return { failed: true }; // no call goes out → no budget spent
+      if (!deps.budget.tryConsume()) return { budget: true };
+      return call();
+    });
+    void flight
+      .then((outcome) => {
+        if ('failed' in outcome || 'budget' in outcome) return; // stale row stays
+        onSuccess(outcome);
+      })
+      .catch(() => { /* a cache write failure must never surface */ });
+  }
+
+  /** Background cold POST — revalidates city and street rows together. */
+  function scheduleCityRevalidation(rawCity: string, rawStreet: string | undefined): void {
+    const street = rawStreet ?? '';
+    revalidateInBackground(
+      `post:${fold(rawCity)}\u0000${fold(street)}`,
+      () => deps.upstream.post(rawCity, street),
+      (resolved) => {
+        writeCityResult(rawCity, resolved.result);
+        writeStreetResult(street, resolved.result);
+      },
+    );
+  }
+
+  /** Background GET follow-up — revalidates the street row (and the city). */
+  function scheduleStreetRevalidation(ags: string, rawCity: string, rawStreet: string): void {
+    revalidateInBackground(
+      `get:${ags}\u0000${fold(rawStreet)}`,
+      () => deps.upstream.get(ags, rawStreet),
+      (resolved) => {
+        writeStreetResult(rawStreet, resolved.result);
+        if (rawCity) writeCityResult(rawCity, resolved.result);
+      },
+    );
+  }
+
   // stale fallback chains (never write cache)
   function staleChainNoAgs(rawCity: string, rawStreet: string | undefined): ResolveOutcome {
     const cityStale = deps.cache.getCityStale(fold(rawCity));
@@ -329,6 +387,18 @@ export function createResolver(deps: ResolverDeps) {
           upstream: -1,
         };
       }
+      // SWR fast path: a stale street single answers immediately, the GET
+      // follow-up revalidates in the background under the same flight key.
+      const staleStreet = deps.cache.getStreetStale(ags, fold(rawStreet ?? ''));
+      if (staleStreet && staleStreet.response.state === 'single') {
+        scheduleStreetRevalidation(ags, rawCity, rawStreet ?? '');
+        const sp = staleStreet.response;
+        return {
+          status: 200,
+          body: singleResponse(sp, { name: sp.street, code: sp.streetCode }, rawCity, rawStreet, true),
+          upstream: -1,
+        };
+      }
       const flight = singleFlight(`get:${ags}\u0000${fold(rawStreet ?? '')}`, async () => {
         if (deps.upstream.isOpen()) return { failed: true }; // no call goes out → no budget spent
         if (!deps.budget.tryConsume()) return { budget: true };
@@ -379,6 +449,18 @@ export function createResolver(deps: ResolverDeps) {
         };
       }
       // fresh city, but street not cached → GET follow-up (never re-POST a resolved city)
+      // SWR fast path first: a stale street single answers immediately while
+      // the follow-up revalidates in the background.
+      const staleStreet = deps.cache.getStreetStale(cp.ags, fold(rawStreet));
+      if (staleStreet && staleStreet.response.state === 'single') {
+        scheduleStreetRevalidation(cp.ags, rawCity, rawStreet);
+        const sp = staleStreet.response;
+        return {
+          status: 200,
+          body: singleResponse(sp, { name: sp.street, code: sp.streetCode }, rawCity, rawStreet, true),
+          upstream: -1,
+        };
+      }
       const flight = singleFlight(`get:${cp.ags}\u0000${fold(rawStreet)}`, async () => {
         if (deps.upstream.isOpen()) return { failed: true }; // no call goes out → no budget spent
         if (!deps.budget.tryConsume()) return { budget: true };
@@ -392,6 +474,43 @@ export function createResolver(deps: ResolverDeps) {
       writeStreetResult(rawStreet, resolved.result);
       writeCityResult(rawCity, resolved.result);
       return upstreamResultToResponse(resolved.result, rawCity, rawStreet, 'street', resolved.urlIndex);
+    }
+
+    // SWR fast path: a stale city row answers immediately with stale: true and
+    // revalidates in the background. Only complete answers take the fast path —
+    // a requested street without a stale street single falls through to the
+    // foreground cold POST (a city-only answer would mislabel the street as
+    // not_found in the client).
+    const cityStale = deps.cache.getCityStale(fold(rawCity));
+    if (cityStale) {
+      if (cityStale.response.state === 'city_candidates') {
+        scheduleCityRevalidation(rawCity, rawStreet);
+        return {
+          status: 200,
+          body: cityCandidatesResponse(cityStale.response.candidates, true),
+          upstream: -1,
+        };
+      }
+      const cp = cityStale.response;
+      if (!rawStreet) {
+        scheduleCityRevalidation(rawCity, rawStreet);
+        return {
+          status: 200,
+          body: singleResponse(cp, undefined, rawCity, rawStreet, true),
+          upstream: -1,
+        };
+      }
+      const streetStale = deps.cache.getStreetStale(cp.ags, fold(rawStreet));
+      if (streetStale && streetStale.response.state === 'single') {
+        // one background POST revalidates city and street rows together
+        scheduleCityRevalidation(rawCity, rawStreet);
+        const sp = streetStale.response;
+        return {
+          status: 200,
+          body: singleResponse(sp, { name: sp.street, code: sp.streetCode }, rawCity, rawStreet, true),
+          upstream: -1,
+        };
+      }
     }
 
     // cold lookup: ONE POST carrying city + street together
