@@ -22,6 +22,8 @@ import {
   updatePriceLine,
 } from './dom.js';
 import type { BuiltPage } from './page.js';
+import { shouldWarmOnIdle } from './pdfWarmup.js';
+import type { ConnectionLike } from './pdfWarmup.js';
 
 const VALIDATION_IDS = ['vorname', 'nachname', 'ort', 'strasse', 'hausnr'] as const;
 
@@ -274,6 +276,11 @@ export function wireForm(
   // in the background, so the later click-import resolves from the
   // already-loaded module registry. On failure the flag resets and the next
   // interaction retries; the click handler stays the safety net either way.
+  // pointerdown on the button closes the gaps the form events leave: iOS
+  // Safari does not focus buttons on tap (no focusin) and click fires only
+  // after touchend — pointerdown starts the load when the finger lands.
+  // applyPrefill (QR reload) warms explicitly because programmatic value
+  // setting fires no input events.
   let pdfChunkWarm = false;
   const warmPdfChunk = (): void => {
     if (pdfChunkWarm) return;
@@ -281,9 +288,35 @@ export function wireForm(
     import('../pdf/pdf.js').catch(() => {
       pdfChunkWarm = false;
     });
+    // The PDF embeds the ADFC logo — pdf.ts loadLogo() fetches it at
+    // generation time. Prefetch it alongside the chunk (same URL string →
+    // same HTTP cache entry) so the click path only revalidates (304)
+    // instead of downloading ~36 kB serially. Best-effort, never blocks.
+    void doFetch('img/ADFC-logo-white.png').catch(() => { /* prefetch is best-effort */ });
   };
   page.form.addEventListener('input', warmPdfChunk);
   page.form.addEventListener('focusin', warmPdfChunk);
+  page.genPdf.addEventListener('pointerdown', warmPdfChunk);
+
+  // Idle warm-up: on good connections without data-saver, preload chunk and
+  // logo while the page sits idle — since precompression the chunk is only
+  // ~168 kB brotli. Gated by shouldWarmOnIdle (pdfWarmup.ts); interaction
+  // warming above applies regardless. Safari has no requestIdleCallback →
+  // setTimeout fallback.
+  const win = doc.defaultView;
+  if (win) {
+    const nav = win.navigator as Navigator & { connection?: ConnectionLike };
+    if (shouldWarmOnIdle(nav.connection)) {
+      const idleWin = win as Window & {
+        requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      };
+      if (typeof idleWin.requestIdleCallback === 'function') {
+        idleWin.requestIdleCallback(() => warmPdfChunk(), { timeout: 2000 });
+      } else {
+        win.setTimeout(() => warmPdfChunk(), 1500);
+      }
+    }
+  }
 
   // ── resolution ──
 
@@ -514,6 +547,9 @@ export function wireForm(
       if (values.ort?.trim()) clearCitySide();
       if (values.strasse?.trim() !== undefined) clearStreetSide();
       refreshDisplay();
+      // QR reload: the prefilled form makes the download the likely next
+      // step, and programmatic prefill fires no input/focusin events.
+      warmPdfChunk();
     },
     dispose() {
       clearTimeout(timer);
