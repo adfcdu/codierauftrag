@@ -523,7 +523,8 @@ export async function buildPdf(
     const trailer = bike.anhaenger;
     const orderTitle = trailer ? 'Auftrag zur Anhängercodierung' : 'Auftrag zur Fahrradcodierung';
     const contractGenitive = trailer ? 'Anhängers' : 'Fahrrades';
-    const batteryOrEmpty = !trailer && config.zeigeAkku ? ' (optional auch den Akku)' : '';
+    const batteryOrEmpty =
+      !trailer && config.zeigeAkku && config.codierKlebecodierung ? ' (optional auch den Akku)' : '';
     const legalSubject = trailer
       ? 'der von mir zur Codierung gebrachte Anhänger'
       : 'das von mir zur Codierung gebrachte Fahrrad';

@@ -413,42 +413,78 @@ export interface PriceInfo {
   member: boolean;
   /** true iff a Sicherheitsetikett coding is part of this price */
   usesEtiketten: boolean;
+  /** true iff this entry has a carbon frame while the Klebecodierung is not
+   *  offered — no price is computed and the order is blocked (genPdf gate,
+   *  error message at the Carbon-Rahmen toggle). */
+  carbonBlocked: boolean;
 }
 
 /**
+ * The displayed name of the frame marking method for aluminium/steel frames —
+ * follows CODIER_NADELMARKIERUNG / CODIER_GRAVURMARKIERUNG. Both active →
+ * „Nadel-/Gravurmarkierung“; the startup guard rejects neither being active.
+ */
+export function frameMethodText(config: AppConfig): string {
+  if (config.codierNadelmarkierung && config.codierGravurmarkierung) {
+    return 'Nadel-/Gravurmarkierung';
+  }
+  return config.codierGravurmarkierung ? 'Gravurmarkierung' : 'Nadelmarkierung';
+}
+
+/** Error shown instead of a price/order when a carbon frame is selected
+ *  while the Klebecodierung is not offered (CODIER_KLEBECODIERUNG=false). */
+export const CARBON_BLOCKED_TEXT = 'Carbon-Rahmen können leider nicht codiert werden';
+
+/**
  * Price of ONE bike/trailer entry. Carbon frame coding = a label instead of
- * the engraved frame: the label costs the sticker base price as the bike
+ * the marked frame: the label costs the sticker base price as the bike
  * base charge — not a surcharge on top of the regular bike fee. The Akku
- * surcharge still applies. Suppressed entirely when the Carbon-Rahmen toggle
- * is disabled (ZEIGE_CARBONRAHMEN=false) and for a trailer — readForm masks
- * the value, these guards additionally cover hand-built snapshots (tests)
- * that bypass readForm.
+ * surcharge still applies. Carbon and Akku coding require the Klebecodierung
+ * (CODIER_KLEBECODIERUNG): without it a set carbon toggle BLOCKS the entry
+ * (carbonBlocked, no price) instead of being priced, and a set Akku toggle
+ * is ignored. Suppressed entirely when the Carbon-Rahmen toggle is disabled
+ * (ZEIGE_CARBONRAHMEN=false) and for a trailer — readForm masks the value,
+ * these guards additionally cover hand-built snapshots (tests) that bypass
+ * readForm.
  */
 export function computeBikePrice(member: boolean, bike: BikeEntry): PriceInfo {
   const trailer = bike.anhaenger;
   const descr = trailer ? 'Anhänger' : 'Fahrrad';
-  const carbon = CONFIG.zeigeCarbonRahmen && bike.carbonRahmen && !trailer;
+  const carbon =
+    CONFIG.zeigeCarbonRahmen && CONFIG.codierKlebecodierung && bike.carbonRahmen && !trailer;
+  const carbonBlocked =
+    CONFIG.zeigeCarbonRahmen && !CONFIG.codierKlebecodierung && bike.carbonRahmen && !trailer;
   // A trailer has no Akku either — readForm masks the toggle for a trailer
-  // (form/dom.ts → syncBikeFields hides it); the guard keeps hand-built
-  // snapshots out of the price as well.
-  const akku = bike.akku && !trailer;
+  // (form/dom.ts → syncBikeFields hides it); the Klebecodierung guard keeps
+  // hand-built snapshots out of the price as well (without the Klebecodierung
+  // the „Akku codieren“ checkbox is not even rendered, page.ts).
+  const akku = bike.akku && !trailer && CONFIG.codierKlebecodierung;
   const base = trailer
     ? member
       ? CONFIG.preisAnhaengerMitglied
       : CONFIG.preisAnhaengerNichtMitglied
-    : carbon
-      ? etikettPreis(member)
-      : member
-        ? CONFIG.preisMitglied
-        : CONFIG.preisNichtMitglied;
+    : carbonBlocked
+      ? 0
+      : carbon
+        ? etikettPreis(member)
+        : member
+          ? CONFIG.preisMitglied
+          : CONFIG.preisNichtMitglied;
   const aufpreis = etikettPreis(member);
   const price = base + (akku ? aufpreis : 0);
-  // The price bar and the PDF fee block name the method: Aluminium/steel
-  // frames are needle-marked, carbon frames and Akkus only ever get
-  // Sicherheitsetiketten.
-  let methodDescr = `${descr} (${carbon ? etikettenText() : 'Nadelmarkierung'})`;
+  // The price bar and the PDF fee block name the method: aluminium/steel
+  // frames get the configured frame marking, carbon frames and Akkus only
+  // ever get Sicherheitsetiketten (Klebecodierung).
+  let methodDescr = `${descr} (${carbon ? etikettenText() : carbonBlocked ? 'Carbon-Rahmen' : frameMethodText(CONFIG)})`;
   if (akku) methodDescr += ` + Akku (${etikettenText()})`;
-  return { methodDescr, price, member, usesEtiketten: carbon || akku };
+  return { methodDescr, price, member, usesEtiketten: carbon || akku, carbonBlocked };
+}
+
+/** True iff any entry has a carbon frame while the Klebecodierung is not
+ *  offered — such an order cannot be placed (no price, PDF gate closed,
+ *  error message at the Carbon-Rahmen toggle). */
+export function anyCarbonBlocked(values: FormValues): boolean {
+  return values.bikes.some((bike) => computeBikePrice(values.mitglied, bike).carbonBlocked);
 }
 
 /** Total over all entries — what the form price bar shows for multi-bike
@@ -458,6 +494,9 @@ export function computeTotalPrice(values: FormValues): number {
 }
 
 export function priceLineText(values: FormValues): string {
+  // A carbon frame without the Klebecodierung cannot be ordered at all —
+  // the price bar shows the error instead of any price.
+  if (anyCarbonBlocked(values)) return CARBON_BLOCKED_TEXT;
   if (values.bikes.length <= 1) {
     const { methodDescr, price, member } = computeBikePrice(
       values.mitglied,
@@ -485,23 +524,19 @@ export function vatLines(config: AppConfig, gross: number): string[] {
 }
 
 /**
- * Warning above the PDF fee block: a carbon frame must never be needle-marked.
- * Two lines — the fee frame width (77 mm) cannot hold the sentence on one line
- * at 10 pt bold.
- */
-export const CARBON_WARNING_TEXT =
-  'Achtung Carbon-Rahmen:\nKeine Nadelmarkierung anbringen';
-
-/**
  * The carbon warning for the PDF, or '' when no carbon frame is coded. Same
- * condition as the price: suppressed when ZEIGE_CARBONRAHMEN=false and for a
- * trailer (readForm masks the value; the guard covers hand-built snapshots).
- * Evaluated per bike entry — every page pair carries the warning of its own
- * bike.
+ * condition as the price: requires the Klebecodierung (without it a carbon
+ * frame is blocked instead of coded), suppressed when ZEIGE_CARBONRAHMEN=false
+ * and for a trailer (readForm masks the value; the guard covers hand-built
+ * snapshots). Evaluated per bike entry — every page pair carries the warning
+ * of its own bike. Two lines — the fee frame width (77 mm) cannot hold the
+ * sentence on one line at 10 pt bold; the method name follows the configured
+ * frame marking (Nadel-/Gravurmarkierung).
  */
 export function carbonWarningText(config: AppConfig, bike: BikeEntry): string {
-  const carbon = config.zeigeCarbonRahmen && bike.carbonRahmen && !bike.anhaenger;
-  return carbon ? CARBON_WARNING_TEXT : '';
+  const carbon =
+    config.zeigeCarbonRahmen && config.codierKlebecodierung && bike.carbonRahmen && !bike.anhaenger;
+  return carbon ? `Achtung Carbon-Rahmen:\nKeine ${frameMethodText(config)} anbringen` : '';
 }
 
 /**
@@ -510,7 +545,8 @@ export function carbonWarningText(config: AppConfig, bike: BikeEntry): string {
  * bike. The extra-label price note stays on the page only.
  */
 export function pdfFeeLines(config: AppConfig, member: boolean, bike: BikeEntry): string[] {
-  const { price, methodDescr } = computeBikePrice(member, bike);
+  const { price, methodDescr, carbonBlocked } = computeBikePrice(member, bike);
+  if (carbonBlocked) return [CARBON_BLOCKED_TEXT];
   if (!config.zeigePreise) return [`Codierung von ${methodDescr}`];
   return [
     `Gebühr: ${formatPrice(price)} € (${member ? 'Mitglied' : 'Nichtmitglied'})`,

@@ -312,17 +312,23 @@ für ein einseitiges Formular. Es ist vollständig reaktiv:
   **Gesamtsumme** (``Codiergebühr gesamt: 45,00 € (3 Fahrräder/Anhänger, Nichtmitglied)``),
   der Gebührenblock im PDF dagegen je Seitenpaar die Gebühr des eigenen Rads
   (`computeBikePrice`/`pdfFeeLines` je `BikeEntry` in `client/src/values.ts`). Die Zeile nennt das Codierverfahren: Aluminium- und
-  Stahlrahmen werden per Nadelmarkierung codiert, Carbon-Rahmen und Akkus
-  erhalten ausschließlich Sicherheitsetiketten (Anzahl über `ETIKETTEN_ANZAHL`,
-  Standard 2). Darunter steht als Zusatzinfo der Preis je weiterem
+  Stahlrahmen erhalten die konfigurierte Rahmen-Markierung (Nadelmarkierung
+  und/oder Gravurmarkierung über `CODIER_NADELMARKIERUNG`/
+  `CODIER_GRAVURMARKIERUNG`), Carbon-Rahmen und Akkus erhalten ausschließlich
+  Sicherheitsetiketten (Klebecodierung, Anzahl über `ETIKETTEN_ANZAHL`,
+  Standard 2). Ohne angebotene Klebecodierung (`CODIER_KLEBECODIERUNG=false`)
+  ist „Akku codieren“ ausgeblendet, und ein angewählter Carbon-Rahmen führt
+  statt zum Auftrag zur Fehlermeldung „Carbon-Rahmen können leider nicht
+  codiert werden“ — ohne Preis, mit gesperrtem PDF-Download. Darunter steht als Zusatzinfo der Preis je weiterem
   Sicherheitsetikett („Jedes weitere Sicherheitsetikett: …“ — die Hälfte des
   Etikettengrundpreises, für den aktuellen Mitgliedsstatus); die Zeile
   erscheint nur, wenn tatsächlich Sicherheitsetiketten verwendet werden, also
   bei Carbon-Rahmen oder Akku (bei mehreren Einträgen genügt einer); die
   Etikett-Zusatzinfo bleibt der Seite vorbehalten. Bei Carbon-Rahmen steht
   über dem Gebührenblock der Ausfertigung ADFC zusätzlich in Rot „Achtung
-  Carbon-Rahmen: Keine Nadelmarkierung anbringen“ (`carbonWarningText`, je
-  Rad ausgewertet) — die Kundenausfertigung bleibt ohne diesen Hinweis.
+  Carbon-Rahmen: Keine ‹Rahmen-Methode› anbringen“ (`carbonWarningText`, je
+  Rad ausgewertet, Methodenname wie konfiguriert) — die Kundenausfertigung
+  bleibt ohne diesen Hinweis.
 - **Fehlerbericht per E-Mail**: Der Link „Fehler per E-Mail melden“ neben der
   Versionszeile entwirft eine E-Mail mit den Formulareingaben (Textfelder und
   Toggles, **ohne** Vor-/Nachname und Hausnummer; bei mehreren
@@ -426,7 +432,11 @@ kommentiert). Sie umfasst das Erscheinungsbild der
 Instanz (Kreisverband, Logo-Text, URLs, Hinweis-Banner, Kontakt-Schalter), das Gebührensystem
 (Mitglieder-/Nichtmitglieder-Preise, Anhänger- und Akku-Zuschläge, Anzahl der
 Sicherheitsetiketten im Grundpreis, Umsatzsteuer),
-PDF-Optionen (eine vs. zwei Ausfertigungen, Bar-/Kartenzahlung), Carbon-Rahmen
+PDF-Optionen (eine vs. zwei Ausfertigungen, Bar-/Kartenzahlung), die
+Codier-Methoden (`CODIER_NADELMARKIERUNG`/`CODIER_GRAVURMARKIERUNG` — Verfahrens-Text
+für Aluminium-/Stahlrahmen, mindestens eine muss aktiv sein;
+`CODIER_KLEBECODIERUNG` — schaltet Carbon-Rahmen und Akku-Codierung frei),
+Carbon-Rahmen
 (`ZEIGE_CARBONRAHMEN` — Feld, Preisberechnung und PDF-Zeile gemeinsam), Barcode-Typ und
 Jahr-in-der-EIN sowie die Infrastruktur: Port, `TZ` (IANA-Zeitzone — validiert; sie
 bestimmt das EIN-Jahr und den PDF-Zeitstempel, *nie* die Browser-Zone der

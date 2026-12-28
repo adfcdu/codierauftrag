@@ -808,18 +808,24 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
     // Der Anhänger-Toggle ist unabhängig vom Radtyp (bike.anhaenger ist die
     // eigene Quelle): bei aktiviertem Toggle werden die Fahrrad-Felder
     // ausgeblendet (dom.ts → syncBikeFields), Preis, PDF und Feldsperren
-    // hängen am Flag, nicht am Typ-String.
+    // hängen am Flag, nicht am Typ-String. „Akku codieren“ erscheint nur bei
+    // ZEIGE_AKKU=true UND angebotener Klebecodierung — ohne Klebecodierung
+    // ist die Akku-Codierung nicht möglich und der Toggle entfällt ganz.
     section.append(
       checkboxField(doc, fieldId('anhaenger'), 'Anhänger', 'anhaenger'),
       checkboxField(doc, fieldId('ebike'), 'Pedelec/E-Bike', 'ebike'),
-      ...(config.zeigeAkku ? [checkboxField(doc, fieldId('akku'), 'Akku codieren', 'akku')] : []),
+      ...(config.zeigeAkku && config.codierKlebecodierung
+        ? [checkboxField(doc, fieldId('akku'), 'Akku codieren', 'akku')]
+        : []),
       // Zeile: Marke | Modell | Farbe (row-start: Toggle-Zeile kann unvollständig sein)
       rowStart(textField(doc, { id: fieldId('marke'), label: 'Marke', maxlength: MAX_LENGTHS['marke']!, dataField: 'marke' })),
       textField(doc, { id: fieldId('modell'), label: 'Modell', maxlength: MAX_LENGTHS['modell']!, dataField: 'modell' }),
       textField(doc, { id: fieldId('farbe'), label: 'Farbe', maxlength: MAX_LENGTHS['farbe']!, dataField: 'farbe' }),
       // Zeile: Radtyp | Rahmenform | Carbon-Rahmen (Carbon-Rahmen nur bei
       // zeigeCarbonRahmen — ohne ihn bleibt die Zeile unvollständig; die
-      // Schaltung-Zeile darunter beginnt dank row-start trotzdem in Spalte 1)
+      // Schaltung-Zeile darunter beginnt dank row-start trotzdem in Spalte 1).
+      // Ohne angebotene Klebecodierung bleibt das Feld sichtbar, führt aber
+      // zur Fehlermeldung statt zum Auftrag (dom.ts → syncBikeSection).
       textField(doc, { id: fieldId('typ'), label: 'Radtyp', maxlength: MAX_LENGTHS['typ']!, list: 'dl-typ', dataField: 'typ' }),
       textField(doc, { id: fieldId('art'), label: 'Rahmenform', maxlength: MAX_LENGTHS['art']!, list: 'dl-art', dataField: 'art' }),
       ...(config.zeigeCarbonRahmen ? [checkboxField(doc, fieldId('carbonRahmen'), 'Carbon-Rahmen', 'carbonRahmen')] : []),

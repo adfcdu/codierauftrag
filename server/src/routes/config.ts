@@ -13,6 +13,9 @@ export interface PublicConfig {
   datenschutzUrl: string;
   zeigeAkku: boolean;
   zeigeCarbonRahmen: boolean;
+  codierNadelmarkierung: boolean;
+  codierGravurmarkierung: boolean;
+  codierKlebecodierung: boolean;
   zeigeEmail: boolean;
   emailAdresse: string;
   zeigeFehlerEmail: boolean;
@@ -60,6 +63,9 @@ export function buildPublicConfig(config: ParsedConfig, version: string): Public
     datenschutzUrl: config.datenschutzUrl,
     zeigeAkku: config.zeigeAkku,
     zeigeCarbonRahmen: config.zeigeCarbonRahmen,
+    codierNadelmarkierung: config.codierNadelmarkierung,
+    codierGravurmarkierung: config.codierGravurmarkierung,
+    codierKlebecodierung: config.codierKlebecodierung,
     zeigeEmail: config.zeigeEmail,
     emailAdresse: config.emailAdresse,
     zeigeFehlerEmail: config.zeigeFehlerEmail,

@@ -14,6 +14,9 @@ export interface ParsedConfig {
   datenschutzUrl: string; // default: local impressum_datenschutz.html
   zeigeAkku: boolean;
   zeigeCarbonRahmen: boolean;
+  codierNadelmarkierung: boolean;
+  codierGravurmarkierung: boolean;
+  codierKlebecodierung: boolean;
   zeigeEmail: boolean;
   emailAdresse: string;
   zeigeFehlerEmail: boolean; // false = Fehlerbericht-Link ausgeblendet
@@ -120,6 +123,20 @@ export function parseConfig(env: Record<string, string | undefined>): ParseConfi
 
   const zeigeAkku = bool('ZEIGE_AKKU', true);
   const zeigeCarbonRahmen = bool('ZEIGE_CARBONRAHMEN', true);
+  const codierNadelmarkierung = bool('CODIER_NADELMARKIERUNG', true);
+  const codierGravurmarkierung = bool('CODIER_GRAVURMARKIERUNG', false);
+  const codierKlebecodierung = bool('CODIER_KLEBECODIERUNG', true);
+
+  // Mindestens eine Rahmen-Methode muss angeboten werden — ohne Nadel- und
+  // Gravurmarkierung gäbe es keinen Verfahrens-Text für Aluminium-/Stahlrahmen
+  // (die Klebecodierung deckt nur Carbon-Rahmen und Akkus ab). bool() liefert
+  // im Fehlerfall den Default zurück, deshalb kaskadiert diese Regel nicht.
+  if (!codierNadelmarkierung && !codierGravurmarkierung) {
+    err(
+      'CODIER_NADELMARKIERUNG',
+      `muss true sein, wenn CODIER_GRAVURMARKIERUNG=false ist (mindestens eine Rahmen-Methode erforderlich)`,
+    );
+  }
   const zeigeEmail = bool('ZEIGE_EMAIL', false);
   const zeigeFehlerEmail = bool('ZEIGE_FEHLER_EMAIL', true);
   const zeigeTelefon = bool('ZEIGE_TELEFON', false);
@@ -550,6 +567,9 @@ export function parseConfig(env: Record<string, string | undefined>): ParseConfi
     datenschutzUrl,
     zeigeAkku,
     zeigeCarbonRahmen,
+    codierNadelmarkierung,
+    codierGravurmarkierung,
+    codierKlebecodierung,
     zeigeEmail,
     emailAdresse,
     zeigeFehlerEmail,

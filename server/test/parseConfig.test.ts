@@ -20,6 +20,9 @@ describe('parseConfig — valid fixtures', () => {
     expect(c.logoText).toBe('Beispielstadt');
     expect(c.ortInitial).toBe('Beispielstadt');
     expect(c.zeigeAkku).toBe(true);
+    expect(c.codierNadelmarkierung).toBe(true);
+    expect(c.codierGravurmarkierung).toBe(false);
+    expect(c.codierKlebecodierung).toBe(true);
     expect(c.zeigeEmail).toBe(true);
     expect(c.emailAdresse).toBe('codierung@beispielstadt.invalid'); // bloße Adresse, ohne mailto:
     expect(c.fehlerEmailAdresse).toBe('webmaster@beispielstadt.invalid'); // eigener Empfänger
@@ -67,6 +70,9 @@ describe('parseConfig — valid fixtures', () => {
     const c = result.config;
     expect(c.zeigeAkku).toBe(true); // default true (01 table)
     expect(c.zeigeCarbonRahmen).toBe(true); // default true
+    expect(c.codierNadelmarkierung).toBe(true); // default true
+    expect(c.codierGravurmarkierung).toBe(false); // default false
+    expect(c.codierKlebecodierung).toBe(true); // default true
     expect(c.inklusiveJahr).toBe(true);
     expect(c.port).toBe(8080);
     expect(c.zeitzone).toBe('Europe/Berlin'); // silent default
@@ -175,6 +181,46 @@ describe('parseConfig — valid fixtures', () => {
     expect('errors' in result).toBe(false);
     if ('errors' in result) return;
     expect(result.config.zeigeEigentumsnachweis).toBe(false);
+  });
+
+  it('CODIER_*: at least one frame method required, custom combinations accepted', () => {
+    const base = envFixture('minimal-valid.env');
+
+    // weder Nadel- noch Gravurmarkierung → Fehler (kein Verfahrens-Text für Alu/Stahl)
+    const none = parseConfig({
+      ...base,
+      CODIER_NADELMARKIERUNG: 'false',
+      CODIER_GRAVURMARKIERUNG: 'false',
+    });
+    expect('errors' in none).toBe(true);
+    if (!('errors' in none)) return;
+    expect(none.errors).toContainEqual({
+      key: 'CODIER_NADELMARKIERUNG',
+      reason:
+        'muss true sein, wenn CODIER_GRAVURMARKIERUNG=false ist (mindestens eine Rahmen-Methode erforderlich)',
+    });
+
+    // nur Gravurmarkierung → ok
+    const gravur = parseConfig({
+      ...base,
+      CODIER_NADELMARKIERUNG: 'false',
+      CODIER_GRAVURMARKIERUNG: 'true',
+    });
+    expect('errors' in gravur).toBe(false);
+    if ('errors' in gravur) return;
+    expect(gravur.config.codierNadelmarkierung).toBe(false);
+    expect(gravur.config.codierGravurmarkierung).toBe(true);
+    expect(gravur.config.codierKlebecodierung).toBe(true); // default
+
+    // beide Rahmen-Methoden → ok (Text nennt dann beide)
+    const both = parseConfig({ ...base, CODIER_GRAVURMARKIERUNG: 'true' });
+    expect('errors' in both).toBe(false);
+
+    // ungültiges boolesches Literal → Fehler
+    const bad = parseConfig({ ...base, CODIER_KLEBECODIERUNG: 'vielleicht' });
+    expect('errors' in bad).toBe(true);
+    if (!('errors' in bad)) return;
+    expect(bad.errors.some((e) => e.key === 'CODIER_KLEBECODIERUNG')).toBe(true);
   });
 });
 

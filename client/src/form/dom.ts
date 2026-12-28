@@ -4,7 +4,15 @@
  */
 
 import { einDisplayParts, isEinValid } from '../ein.js';
-import { anyValidationErrors, extraEtikettNoteText, fieldAvailability, priceLineText } from '../values.js';
+import { CONFIG } from '../configTypes.js';
+import {
+  anyCarbonBlocked,
+  anyValidationErrors,
+  CARBON_BLOCKED_TEXT,
+  extraEtikettNoteText,
+  fieldAvailability,
+  priceLineText,
+} from '../values.js';
 import type { FormValues, StreetcodeState } from '../values.js';
 import { setComboEnabled, syncComboArrows } from './combobox.js';
 import type { BuiltPage } from './page.js';
@@ -93,6 +101,14 @@ function syncBikeSection(section: HTMLElement): void {
   // E-Bike wird der Toggle deaktiviert und geleert (Aufpreis darf nicht
   // stehen bleiben).
   if (!anhaenger) setToggleEnabled(section, 'akku', allowed.akku);
+  // Carbon-Rahmen ohne angebotene Klebecodierung: kein Codierauftrag möglich —
+  // Fehlermeldung direkt am Toggle (Config-Block, unabhängig vom
+  // touched-Status; der Anhänger-Pfad maskiert Carbon ohnehin).
+  const carbonInput = field('carbonRahmen');
+  if (carbonInput) {
+    const blocked = !anhaenger && carbonInput.checked && !CONFIG.codierKlebecodierung;
+    showMessage(section.ownerDocument, carbonInput.id, blocked ? CARBON_BLOCKED_TEXT : false);
+  }
 }
 
 /** Feld ausblenden/einblenden, ohne den Wert anzufassen (Anhänger-Toggle):
@@ -138,7 +154,8 @@ export function updateEinBox(page: BuiltPage, values: FormValues, state: Streetc
   if (parts.jahr !== undefined) page.einCells['jahr'].textContent = parts.jahr;
 }
 
-/** genPdf gating — computed live on every input event. */
+/** genPdf gating — computed live on every input event. A carbon frame
+ *  without the Klebecodierung blocks the order entirely. */
 export function genPdfEnabled(values: FormValues, state: StreetcodeState): boolean {
   return Boolean(
     isEinValid(values, state) &&
@@ -146,7 +163,8 @@ export function genPdfEnabled(values: FormValues, state: StreetcodeState): boole
       state.city?.subCode &&
       state.street?.code &&
       !state.inFlight &&
-      !anyValidationErrors(values, state),
+      !anyValidationErrors(values, state) &&
+      !anyCarbonBlocked(values),
   );
 }
 

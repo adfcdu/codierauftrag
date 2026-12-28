@@ -11,8 +11,11 @@ import { describe, expect, it } from 'vitest';
 
 import { setConfig } from '../../client/src/configTypes.js';
 import type { AppConfig } from '../../client/src/configTypes.js';
+import { genPdfEnabled } from '../../client/src/form/dom.js';
 import {
+  anyCarbonBlocked,
   carbonWarningText,
+  computeBikePrice,
   computeTotalPrice,
   emptyBike,
   extraEtikettNoteText,
@@ -20,7 +23,7 @@ import {
   pdfFeeLines,
   priceLineText,
 } from '../../client/src/values.js';
-import type { BikeEntry, FormValues } from '../../client/src/values.js';
+import type { BikeEntry, FormValues, StreetcodeState } from '../../client/src/values.js';
 import { parseConfig } from '../src/config/parseConfig.js';
 import { buildPublicConfig } from '../src/routes/config.js';
 import { envFixture } from './helpers/fixtures.js';
@@ -285,5 +288,124 @@ describe('extraEtikettNoteText — only shown when a Sicherheitsetikett is used'
   it('stays empty when ZEIGE_CARBONRAHMEN=false hides the carbon coding', () => {
     useConfig({ ZEIGE_CARBONRAHMEN: 'false' });
     expect(extraEtikettNoteText(values({ carbonRahmen: true }))).toBe('');
+  });
+});
+
+describe('frame method text — follows CODIER_NADELMARKIERUNG / CODIER_GRAVURMARKIERUNG', () => {
+  it('names the Gravurmarkierung when only it is offered', () => {
+    useConfig({ CODIER_NADELMARKIERUNG: 'false', CODIER_GRAVURMARKIERUNG: 'true' });
+    expect(priceLineText(values())).toBe(
+      'Codiergebühr: Fahrrad (Gravurmarkierung): 20,00 € (Nichtmitglied)',
+    );
+    expect(priceLineText(values({ anhaenger: true }))).toBe(
+      'Codiergebühr: Anhänger (Gravurmarkierung): 20,00 € (Nichtmitglied)',
+    );
+    // der Akku behält die Sicherheitsetiketten, der Rahmen seine Methode
+    expect(priceLineText(values({ mitglied: true, akku: true }))).toBe(
+      'Codiergebühr: Fahrrad (Gravurmarkierung) + Akku (2 Sicherheitsetiketten): 7,50 € (Mitglied)',
+    );
+  });
+
+  it('names both methods when Nadel- and Gravurmarkierung are offered', () => {
+    useConfig({ CODIER_GRAVURMARKIERUNG: 'true' });
+    expect(priceLineText(values())).toBe(
+      'Codiergebühr: Fahrrad (Nadel-/Gravurmarkierung): 20,00 € (Nichtmitglied)',
+    );
+  });
+
+  it('the carbon warning names the configured frame method', () => {
+    const config = useConfig({ CODIER_NADELMARKIERUNG: 'false', CODIER_GRAVURMARKIERUNG: 'true' });
+    expect(carbonWarningText(config, bike({ carbonRahmen: true }))).toBe(
+      'Achtung Carbon-Rahmen:\nKeine Gravurmarkierung anbringen',
+    );
+  });
+
+  it('the PDF fee lines name the configured frame method', () => {
+    const config = useConfig({ CODIER_NADELMARKIERUNG: 'false', CODIER_GRAVURMARKIERUNG: 'true' });
+    expect(pdfFeeLines(config, false, bike())).toEqual([
+      'Gebühr: 20,00 € (Nichtmitglied)',
+      'für Codierung von Fahrrad (Gravurmarkierung)',
+    ]);
+  });
+});
+
+describe('CODIER_KLEBECODIERUNG=false — carbon blocked, Akku ignored', () => {
+  it('shows the error instead of a price for a carbon frame', () => {
+    useConfig({ CODIER_KLEBECODIERUNG: 'false' });
+    expect(priceLineText(values({ carbonRahmen: true }))).toBe(
+      'Carbon-Rahmen können leider nicht codiert werden',
+    );
+    const info = computeBikePrice(false, bike({ carbonRahmen: true }));
+    expect(info.carbonBlocked).toBe(true);
+    expect(info.price).toBe(0);
+    expect(info.usesEtiketten).toBe(false);
+  });
+
+  it('blocks the whole order when any entry has a carbon frame', () => {
+    useConfig({ CODIER_KLEBECODIERUNG: 'false' });
+    const v = values({ bikes: [bike(), bike({ carbonRahmen: true })] });
+    expect(anyCarbonBlocked(v)).toBe(true);
+    expect(priceLineText(v)).toBe('Carbon-Rahmen können leider nicht codiert werden');
+    // der blockierte Eintrag steuert keinen Preis zur Summe bei
+    expect(computeTotalPrice(v)).toBe(20);
+  });
+
+  it('ignores a set Akku toggle (the checkbox is not rendered then)', () => {
+    useConfig({ CODIER_KLEBECODIERUNG: 'false' });
+    expect(priceLineText(values({ mitglied: true, akku: true }))).toBe(
+      'Codiergebühr: Fahrrad (Nadelmarkierung): 5,00 € (Mitglied)',
+    );
+    expect(extraEtikettNoteText(values({ akku: true }))).toBe('');
+    expect(extraEtikettNoteText(values({ carbonRahmen: true }))).toBe('');
+  });
+
+  it('prints no carbon warning and the blocked text in the PDF fee lines', () => {
+    const config = useConfig({ CODIER_KLEBECODIERUNG: 'false' });
+    expect(carbonWarningText(config, bike({ carbonRahmen: true }))).toBe('');
+    expect(pdfFeeLines(config, false, bike({ carbonRahmen: true }))).toEqual([
+      'Carbon-Rahmen können leider nicht codiert werden',
+    ]);
+  });
+
+  it('does not block when ZEIGE_CARBONRAHMEN=false hides the field entirely', () => {
+    useConfig({ CODIER_KLEBECODIERUNG: 'false', ZEIGE_CARBONRAHMEN: 'false' });
+    expect(anyCarbonBlocked(values({ carbonRahmen: true }))).toBe(false);
+    expect(priceLineText(values({ carbonRahmen: true }))).toBe(
+      'Codiergebühr: Fahrrad (Nadelmarkierung): 20,00 € (Nichtmitglied)',
+    );
+  });
+
+  it('does not block a trailer with a stale carbon toggle', () => {
+    useConfig({ CODIER_KLEBECODIERUNG: 'false' });
+    expect(anyCarbonBlocked(values({ anhaenger: true, carbonRahmen: true }))).toBe(false);
+  });
+});
+
+describe('genPdf gate — a carbon frame without Klebecodierung blocks the order', () => {
+  const validState: StreetcodeState = {
+    inFlight: false,
+    city: { name: 'Düsselburg', plateCode: 'DU', subCode: '00', ags: '05111000' },
+    street: { name: 'Bergische Straße', code: '02135' },
+  };
+  const validOwner = {
+    vorname: 'Jörg',
+    nachname: 'Gross',
+    ort: 'Düsselburg',
+    strasse: 'Bergische Straße',
+    hausnr: '91',
+  };
+
+  it('allows the order normally and with carbon when the Klebecodierung is offered', () => {
+    useConfig();
+    expect(genPdfEnabled(values(validOwner), validState)).toBe(true);
+    expect(genPdfEnabled(values({ ...validOwner, carbonRahmen: true }), validState)).toBe(true);
+  });
+
+  it('blocks the order when a carbon frame is set without the Klebecodierung', () => {
+    useConfig({ CODIER_KLEBECODIERUNG: 'false' });
+    expect(genPdfEnabled(values(validOwner), validState)).toBe(true);
+    expect(genPdfEnabled(values({ ...validOwner, carbonRahmen: true }), validState)).toBe(false);
+    // der Akku allein blockiert nicht (sein Toggle ist dann nicht gerendert)
+    expect(genPdfEnabled(values({ ...validOwner, akku: true }), validState)).toBe(true);
   });
 });

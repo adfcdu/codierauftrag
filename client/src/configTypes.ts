@@ -11,6 +11,15 @@ export interface AppConfig {
   datenschutzUrl: string;
   zeigeAkku: boolean;
   zeigeCarbonRahmen: boolean;
+  /** Nadelmarkierung für Aluminium-/Stahlrahmen anbieten (Default true) —
+   *  steuert zusammen mit codierGravurmarkierung den Verfahrens-Text. */
+  codierNadelmarkierung: boolean;
+  /** Gravurmarkierung für Aluminium-/Stahlrahmen anbieten (Default false). */
+  codierGravurmarkierung: boolean;
+  /** Klebecodierung (Sicherheitsetiketten) anbieten (Default true) — schaltet
+   *  Carbon-Rahmen und Akku-Codierung frei; ohne sie ist „Akku codieren“
+   *  ausgeblendet und Carbon-Rahmen führt zur Fehlermeldung statt zum Auftrag. */
+  codierKlebecodierung: boolean;
   zeigeEmail: boolean;
   emailAdresse: string;
   /** false = „Fehler per E-Mail melden“ hidden (default true) */
