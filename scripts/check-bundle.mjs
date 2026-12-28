@@ -17,8 +17,11 @@ if (jsChunks.length === 0) {
   process.exit(1);
 }
 
-// the pdf chunk (jsPDF + bwip-js) and its own sub-chunks (html2canvas, dompurify —
-// jsPDF canvas helpers) form the lazy stack; every other chunk is initial
+// the pdf chunk (jsPDF + bwip-js) plus the jspdfOptionalStub chunk (jsPDF's
+// unused optional imports — html2canvas/dompurify/canvg — are aliased to that
+// stub in vite.config.ts and never bundled) form the lazy stack; every other
+// chunk is initial. The regex keeps matching the old package names so a
+// removed alias would still classify those chunks as lazy, not initial.
 const pdfStack = /bwipp|jspdf|html2canvas|purify/i;
 const markers = ['bwipp', 'bwip-js', 'jsPDF', 'jspdf'];
 const initial = [];
