@@ -479,36 +479,27 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   pdfStepP.append(pdfJump);
   pdfStepP.append(doc.createTextNode(' unter dem Formular klicken.'));
   steps.append(step(stepIcon('icon-mouse-leftclick', 'Mausklick'), pdfStepP));
-  steps.append(
-    step(stepIcon('icon-download', 'Download'), el(doc, 'p', undefined, 'PDF-Datei herunterladen')),
-  );
   const printP = el(doc, 'p', undefined, 'PDF-Datei wenn möglich ausdrucken');
   if (!config.pdfNurEineSeite) {
     printP.append(doc.createTextNode(' '));
-    printP.append(el(doc, 'em', undefined, '(auf zwei Blätter)'));
+    printP.append(el(doc, 'em', undefined, '(ein Blatt je Seite)'));
   }
+  printP.append(doc.createTextNode(' oder digital mitbringen'));
   steps.append(step(stepIcon('icon-print', 'Ausdrucken'), printP));
 
-  const checklistCard = instructionCard('Zum Codierungstermin bringen Sie folgendes mit:');
+  const checklistCard = instructionCard('Zum Termin mitbringen:');
   const checklistWrap = checklistCard.body;
   const ul = el(doc, 'ul', 'checklist');
   for (const item of [
-    'Das zu codierende Fahrrad oder Anhänger',
-    'Nachweis des rechtmäßigen Erwerbs (z. B. Kaufbeleg oder Rechnung)',
-    'Identitätsnachweis (Personalausweis, Führerschein oder Reisepass mit Meldebescheinigung)',
-    'Ggf. Bestätigung des Eigentümers, wenn das Rad durch eine andere Person vorgeführt wird',
-    'Als ADFC-Mitglied Ihren Mitgliedsausweis',
+    'Fahrrad oder Anhänger',
+    'Kaufbeleg, Rechnung oder anderer Erwerbsnachweis',
+    'Identitätsnachweis (Reisepass nur mit Meldebescheinigung)',
+    'Eigentümer-Bestätigung (bei Vorführung durch Dritte)',
+    'ADFC-Mitgliedsausweis',
+    'Den ausgefüllten Codierauftrag',
   ]) {
     ul.append(el(doc, 'li', undefined, item));
   }
-  const lastLi = el(doc, 'li');
-  lastLi.append(doc.createTextNode('Den ausgefüllten Codierauftrag'));
-  if (!config.pdfNurEineSeite) {
-    lastLi.append(doc.createTextNode(' '));
-    lastLi.append(el(doc, 'em', undefined, '(beide Blätter)'));
-  }
-  lastLi.append(doc.createTextNode(', ausgedruckt oder digital'));
-  ul.append(lastLi);
   checklistWrap.append(ul);
   instructions.append(stepsCard.card, checklistCard.card);
   mount.append(instructions);
@@ -528,8 +519,7 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   const privacyNote = el(doc, 'p', 'formhinweis');
   privacyNote.append(
     doc.createTextNode('Ihre Daten bleiben in Ihrem Browser. Nur Ort und Straße gehen für die Straßen-Code-Suche an den ADFC.'),
-    el(doc, 'br'),
-    doc.createTextNode('Details: '),
+    doc.createTextNode(' '),
   );
   const datenschutzLink = el(doc, 'a', undefined, 'Impressum und Datenschutz');
   datenschutzLink.href = config.datenschutzUrl;
@@ -661,12 +651,19 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
     const rows = (): HTMLElement[] =>
       Array.from(section.querySelectorAll<HTMLElement>('.rahmennummer-row'));
 
-    /** +/− je nach Zeilenposition neu setzen (nach jedem Hinzufügen/Entfernen):
-     *  − in jeder Zeile ab der zweiten, + nur in der letzten (ab dem Limit
-     *  deaktiviert mit Hinweis). */
+    /** +/− und Label-Nummerierung je nach Zeilenposition neu setzen (nach
+     *  jedem Hinzufügen/Entfernen): − in jeder Zeile ab der zweiten, + nur
+     *  in der letzten (ab dem Limit deaktiviert mit Hinweis). Die Feld-Labels
+     *  tragen ab der zweiten Zeile die laufende Nummer („Rahmennummer 2“,
+     *  „Position Rahmennummer 2“) — die erste Zeile bleibt unnummeriert
+     *  (Web-Formular nur; PDF und Fehlerbericht bleiben unverändert). */
     const refreshActions = (): void => {
       const allRows = rows();
       allRows.forEach((row, i) => {
+        const suffix = i === 0 ? '' : ` ${i + 1}`;
+        const labels = row.querySelectorAll<HTMLLabelElement>('.input-text > label');
+        labels[0]!.textContent = `Rahmennummer${suffix}`;
+        labels[1]!.textContent = `Position Rahmennummer${suffix}`;
         const actions = row.querySelector<HTMLElement>('.rahmennummer-actions')!;
         actions.replaceChildren();
         if (i > 0) {
@@ -771,12 +768,17 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   const bikeSectionEls = (): HTMLElement[] =>
     Array.from(form.querySelectorAll<HTMLElement>('.bike-section'));
 
-  /** +/− je nach Abschnittsposition neu setzen (nach jedem Hinzufügen/
-   *  Entfernen): − in jeder Aktionszeile ab dem zweiten Abschnitt, + nur in
-   *  der letzten (ab dem Limit deaktiviert mit Hinweis). */
+  /** +/− und Überschrift je nach Abschnittsposition neu setzen (nach jedem
+   *  Hinzufügen/Entfernen): − in jeder Aktionszeile ab dem zweiten Abschnitt,
+   *  + nur in der letzten (ab dem Limit deaktiviert mit Hinweis). Die
+   *  Überschrift trägt ab dem zweiten Abschnitt die laufende Nummer
+   *  („Fahrrad/Anhänger 2“) — der erste Abschnitt bleibt unnummeriert
+   *  (Web-Formular nur; PDF und Fehlerbericht bleiben unverändert). */
   const refreshBikeActions = (): void => {
     const sections = bikeSectionEls();
     sections.forEach((section, i) => {
+      const heading = section.querySelector<HTMLElement>('.section-divider')!;
+      heading.textContent = i === 0 ? 'Fahrrad/Anhänger' : `Fahrrad/Anhänger ${i + 1}`;
       const actions = section.querySelector<HTMLElement>('.bike-actions')!;
       actions.replaceChildren();
       if (i > 0) {
