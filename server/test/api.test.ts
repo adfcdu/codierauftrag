@@ -10,6 +10,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { brotliCompressSync, brotliDecompressSync, gunzipSync, gzipSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import type { AppHandle, CreateAppResult } from '../src/app.js';
@@ -145,6 +146,56 @@ describe('security headers', () => {
     expect(page.headers['cache-control']).toBe('no-cache');
     const config = await app.app.inject({ method: 'GET', url: '/api/config' });
     expect(config.headers['cache-control']).toBe('no-store');
+  });
+});
+
+describe('static precompressed assets', () => {
+  it('serves .br/.gz siblings per Accept-Encoding (br preferred), identity without', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'codierauftrag-client-'));
+    dirs.push(dir); // removed in afterEach
+    mkdirSync(join(dir, 'assets'), { recursive: true });
+    const js = 'console.log("codierauftrag");\n'.repeat(100);
+    writeFileSync(join(dir, 'assets', 'app.js'), js);
+    writeFileSync(join(dir, 'assets', 'app.js.br'), brotliCompressSync(js));
+    writeFileSync(join(dir, 'assets', 'app.js.gz'), gzipSync(js));
+
+    const app = await makeApp({}, dir);
+
+    const br = await app.app.inject({
+      method: 'GET',
+      url: '/assets/app.js',
+      headers: { 'accept-encoding': 'gzip, deflate, br' },
+    });
+    expect(br.statusCode).toBe(200);
+    expect(br.headers['content-encoding']).toBe('br');
+    expect(br.headers.vary).toContain('accept-encoding');
+    expect(brotliDecompressSync(br.rawPayload).toString('utf8')).toBe(js);
+
+    const gz = await app.app.inject({
+      method: 'GET',
+      url: '/assets/app.js',
+      headers: { 'accept-encoding': 'gzip' },
+    });
+    expect(gz.statusCode).toBe(200);
+    expect(gz.headers['content-encoding']).toBe('gzip');
+    expect(gunzipSync(gz.rawPayload).toString('utf8')).toBe(js);
+
+    const raw = await app.app.inject({ method: 'GET', url: '/assets/app.js' });
+    expect(raw.statusCode).toBe(200);
+    expect(raw.headers['content-encoding']).toBeUndefined();
+    expect(raw.body).toBe(js);
+  });
+
+  it('identity fallback when no compressed sibling exists (fixtures, dev)', async () => {
+    const app = await makeApp({}, tmpClientRoot(true));
+    const res = await app.app.inject({
+      method: 'GET',
+      url: '/img/og-preview.png',
+      headers: { 'accept-encoding': 'gzip, br' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-encoding']).toBeUndefined();
+    expect(res.headers['content-type']).toBe('image/png');
   });
 });
 

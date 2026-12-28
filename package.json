@@ -13,7 +13,7 @@
     "minimatch": "^11.0.1"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && vite build && node scripts/check-bundle.mjs",
+    "build": "tsc -p tsconfig.json && vite build && node scripts/check-bundle.mjs && node scripts/precompress.mjs",
     "lint": "eslint . && tsc --noEmit -p tsconfig.json && tsc --noEmit -p client/tsconfig.json",
     "test": "vitest run",
     "start": "node dist/app.js"

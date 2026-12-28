@@ -233,6 +233,11 @@ export async function createApp(opts: AppOptions = {}): Promise<CreateAppResult>
       wildcard: false, // unknown paths → setNotFoundHandler (error page)
       index: false, // '/' is served by the renderer route above
       globIgnore: ['**/index.html'], // no raw '/index.html' route from static
+      // scripts/precompress.mjs (npm run build) writes .br/.gz siblings next to
+      // every text asset; serve them per Accept-Encoding instead of the raw
+      // bytes — the ~596 kB PDF chunk transfers as ~170 kB brotli. Files
+      // without compressed siblings (dev, fixtures) fall back to identity.
+      preCompressed: true,
     });
   }
 
