@@ -71,13 +71,23 @@ export const SCHALTUNG_LIST = [
  *  min/max-Grenzen des Zahlenfelds. */
 export const GAENGE_LIST = Array.from({ length: 37 }, (_, i) => String(i));
 
-/** Positions of the frame number (drop-down list). */
+/** Frame-number positions, sorted by typical frequency (sources: ADFC
+ *  codierung.adfc.de/codierung/rahmennummern, Wikipedia "Rahmennummer"):
+ *  bottom-bracket underside is by far the most common, then seat tube,
+ *  down tube, top tube, head tube; the motor housing matters on e-bikes
+ *  with a mid-drive (the drive occupies the bottom bracket); the
+ *  Pletscherplatte is a rare manufacturer location (better known as the
+ *  ADFC code engraving spot). "Vorderrohr" from the upstream form was a
+ *  typo for "Unterrohr" (down tube). Free text remains possible via the
+ *  datalist combobox. */
 export const NR_POS_LIST = [
-  'Pletscherplatte',
-  'Sattelrohr',
-  'Steuerrohr',
   'Tretlager (unten)',
-  'Vorderrohr',
+  'Sattelrohr',
+  'Unterrohr',
+  'Oberrohr',
+  'Steuerrohr',
+  'Motorgehäuse',
+  'Pletscherplatte',
 ];
 
 /** Field maxlengths. */
