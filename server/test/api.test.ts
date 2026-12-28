@@ -359,8 +359,8 @@ describe('GET / — server-side OG rendering (link preview)', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toBe('text/html; charset=utf-8');
     expect(res.body).not.toContain('{{');
-    expect(res.body).toContain('<title>Fahrradcodierung - ADFC KV Beispielstadt</title>');
-    expect(res.body).toContain('og:title" content="Fahrradcodierung - ADFC KV Beispielstadt"');
+    expect(res.body).toContain('<title>Codierauftrag - ADFC KV Beispielstadt</title>');
+    expect(res.body).toContain('og:title" content="Codierauftrag - ADFC KV Beispielstadt"');
     expect(res.body).toContain('og:site_name" content="ADFC KV Beispielstadt"');
   });
 

@@ -35,7 +35,7 @@ export function createIndexPageRenderer(
   const configured = config.serverBasisUrl !== '' ? new Map<string, string>() : null;
 
   const kv = config.kreisVerband;
-  const title = `Fahrradcodierung - ADFC ${kv}`;
+  const title = `Codierauftrag - ADFC ${kv}`;
   const siteName = `ADFC ${kv}`;
   const description =
     `Codierauftrag für die Fahrradcodierung des ADFC ${kv}: ` +

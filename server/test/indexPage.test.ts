@@ -37,8 +37,8 @@ describe('indexPage renderer', () => {
   it('exact strings for KV Duisburg (ASCII hyphen in the title)', () => {
     const renderer = createIndexPageRenderer(partialConfig({ kreisVerband: 'KV Duisburg' }), TEMPLATE);
     const html = renderer.render('https://codierformular.invalid');
-    expect(html).toContain('<title>Fahrradcodierung - ADFC KV Duisburg</title>');
-    expect(html).toContain('content="Fahrradcodierung - ADFC KV Duisburg"'); // og:title + twitter:title
+    expect(html).toContain('<title>Codierauftrag - ADFC KV Duisburg</title>');
+    expect(html).toContain('content="Codierauftrag - ADFC KV Duisburg"'); // og:title + twitter:title
     expect(html).toContain('content="ADFC KV Duisburg"'); // og:site_name
     expect(html).toContain(
       'Codierauftrag für die Fahrradcodierung des ADFC KV Duisburg: ' +
@@ -51,7 +51,7 @@ describe('indexPage renderer', () => {
     const renderer = createIndexPageRenderer(partialConfig({}), TEMPLATE);
     const html = renderer.render('https://codierformular.invalid');
     const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
-    expect(title).toBe('Fahrradcodierung - ADFC KV Beispielstadt');
+    expect(title).toBe('Codierauftrag - ADFC KV Beispielstadt');
     expect(html).toContain(`og:title" content="${title}"`);
   });
 
@@ -68,7 +68,7 @@ describe('indexPage renderer', () => {
       TEMPLATE,
     );
     const html = renderer.render('https://codierformular.invalid');
-    expect(html).toContain('<title>Fahrradcodierung - ADFC KV A&amp;B &lt;X&gt;&quot;Y&quot;</title>');
+    expect(html).toContain('<title>Codierauftrag - ADFC KV A&amp;B &lt;X&gt;&quot;Y&quot;</title>');
     expect(html).not.toContain('KV A&B');
   });
 

@@ -19,7 +19,7 @@ export interface InitResult {
 /** Build the page + wiring from a fetched config (testable without network). */
 export function initPage(config: AppConfig, doc: Document, opts: { fetchFn?: typeof fetch } = {}): InitResult {
   setConfig(config);
-  doc.title = `Fahrradcodierung ‒ ADFC ${config.kreisVerband}`;
+  doc.title = `Codierauftrag ‒ ADFC ${config.kreisVerband}`;
   const mount = doc.getElementById('app') ?? doc.body;
   const page = buildPage(doc, config, mount);
   const wiring = wireForm(doc, page, { fetchFn: opts.fetchFn });
