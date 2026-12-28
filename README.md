@@ -53,7 +53,7 @@ Kunde dieses Formular aus:
    wieder) — jeder Eintrag bekommt einen eigenen „Fahrrad/Anhänger“-Abschnitt
    mit eigenen Toggles und eigenen Rahmennummern, die Eigentümer-Daten bleiben
    gemeinsam. Der **Anhänger-Toggle** ist unabhängig vom Radtyp: bei aktiviertem
-   Toggle werden die Fahrrad-Felder (Radtyp, Radart, Schaltung, Gänge,
+   Toggle werden die Fahrrad-Felder (Radtyp, Rahmenform, Schaltung, Gänge,
    Carbon-Rahmen, Pedelec/E-Bike, Akku) ausgeblendet — die Einträge bleiben
    dabei erhalten, ein versehentliches Klicken ist durch erneutes Klicken
    umkehrbar — und der eigene Anhänger-Pfad (Preis, PDF) gegriffen. Verarbeitet
@@ -286,7 +286,7 @@ für ein einseitiges Formular. Es ist vollständig reaktiv:
   Wrapper, deren Zellen direkt im Formular-Grid liegen und mit den Spalten
   darüber fluchten. Im PDF erscheinen die ausgefüllten Zeilen in EINER
   gemeinsamen Vollbreiten-Box „Rahmennummer (Anbringung)“ unter den
-  Fahrrad-Daten (Zeilenordnung dort: Marke/Modell/Farbe → Typ/Bauart/
+  Fahrrad-Daten (Zeilenordnung dort: Marke/Modell/Farbe → Typ/Rahmenform/
   Schaltung → Rahmennummern): Die Nummern stehen als Fließtext
   hintereinander, mit „, “ getrennt, und brechen zwischen den Einträgen
   in die nächste Zeile um, wenn eine Zeile voll ist — die Box wächst pro
@@ -332,7 +332,7 @@ für ein einseitiges Formular. Es ist vollständig reaktiv:
   `EMAIL_ADRESSE`); ohne den Schlüssel geht der Bericht an die Projektadresse
   `175566747+adfcdu@users.noreply.github.com`. `ZEIGE_FEHLER_EMAIL=false`
   blendet den Link aus (Standard: `true`).
-- **Datalists** (natives `<input list>`) für Ort, Straße, Typ, Radart, Schaltung
+- **Datalists** (natives `<input list>`) für Ort, Straße, Typ, Rahmenform, Schaltung
   und Position der Rahmennummer; die Auswahl eines Ort-Kandidaten übernimmt dessen
   AGS und löst die Straße neu auf; die Auswahl eines Straßen-Kandidaten fragt mit
   dem exakten kanonischen Namen erneut.

@@ -518,7 +518,7 @@ export async function buildPdf(
     firstPageDrawn = true;
 
     // Eigener Anhänger-Pfad je Rad: für die Anhängercodierung irrelevante
-    // Felder (Radtyp, Bauart, Schaltung/Gänge sowie Pedelec/Carbon/Akku)
+    // Felder (Radtyp, Rahmenform, Schaltung/Gänge sowie Pedelec/Carbon/Akku)
     // werden im Anhänger-PDF nicht abgedruckt.
     const trailer = bike.anhaenger;
     const orderTitle = trailer ? 'Auftrag zur Anhängercodierung' : 'Auftrag zur Fahrradcodierung';
@@ -749,7 +749,7 @@ export async function buildPdf(
     if (trailer) {
       // Anhänger-Pfad: nur die relevanten Felder — Marke, Modell, Farbe und
       // der Rahmennummer-Block (eine mitwachsende Box), die codiert werden.
-      // Radtyp, Bauart, Schaltung/Gänge und die Pedelec/Carbon/Akku-
+      // Radtyp, Rahmenform, Schaltung/Gänge und die Pedelec/Carbon/Akku-
       // Checkboxen entfallen.
       pdfPlainHeader(118, 'Anhänger:');
       // drei gleich breite Felder über die volle Zeilenbreite — bündig mit
@@ -759,7 +759,7 @@ export async function buildPdf(
       pdfDataBox(PAGEWIDTH / 3, 'Farbe:', bike.farbe);
       pdfRahmennummerBox(rahmenEntries);
     } else {
-      // Fahrrad-Pfad — Zeilenordnung: 1. Marke/Modell/Farbe, 2. Typ/Bauart/
+      // Fahrrad-Pfad — Zeilenordnung: 1. Marke/Modell/Farbe, 2. Typ/Rahmenform/
       // Schaltung, darunter der Rahmennummer-Block (eine mitwachsende Box).
       pdfDataBoxHeader(
         118,
@@ -772,7 +772,7 @@ export async function buildPdf(
       pdfDataBox(PAGEWIDTH / 3, 'Modell:', bike.modell);
       pdfDataBox(PAGEWIDTH / 3, 'Farbe:', bike.farbe);
       pdfDataBox(PAGEWIDTH / 3, 'Typ:', bike.typ);
-      pdfDataBox(PAGEWIDTH / 3, 'Bauart:', bike.art);
+      pdfDataBox(PAGEWIDTH / 3, 'Rahmenform:', bike.art);
       pdfDataBox(
         PAGEWIDTH / 3,
         'Schaltung:',

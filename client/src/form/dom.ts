@@ -52,7 +52,7 @@ export function setBusy(doc: Document, fieldId: 'ort' | 'strasse', busy: boolean
 
 /** Felder der Abschnitte „Fahrrad/Anhänger“ hängen am Anhänger-Toggle und
  *  voneinander ab (values.ts → fieldAvailability): bei aktiviertem
- *  Anhänger-Toggle werden die Fahrrad-Felder (Radtyp, Radart, Schaltung,
+ *  Anhänger-Toggle werden die Fahrrad-Felder (Radtyp, Rahmenform, Schaltung,
  *  Anzahl Gänge, Carbon-Rahmen, Pedelec/E-Bike, Akku codieren) ausgeblendet —
  *  nicht geleert: die Einträge bleiben im DOM erhalten, damit ein
  *  versehentlich aktivierter Toggle durch erneutes Klicken rückgängig

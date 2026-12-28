@@ -1,7 +1,7 @@
 /**
  * Feld-Abhängigkeiten in den Abschnitten „Fahrrad/Anhänger“ (client/src/values.ts
  * → fieldAvailability, maskTrailerIrrelevantFields): bei aktiviertem
- * Anhänger-Toggle werden Radtyp, Radart, Schaltung, Anzahl Gänge,
+ * Anhänger-Toggle werden Radtyp, Rahmenform, Schaltung, Anzahl Gänge,
  * Carbon-Rahmen, Pedelec/E-Bike und Akku codieren ausgeblendet (die
  * Einträge bleiben im DOM erhalten) und ab readForm je Fahrrad-Eintrag
  * maskiert, sodass Preis, PDF, QR, EIN und Fehler-Mail sie nicht

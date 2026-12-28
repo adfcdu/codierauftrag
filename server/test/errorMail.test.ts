@@ -36,7 +36,7 @@ function values(overrides: Partial<FormValues> & Partial<BikeEntry> = {}): FormV
         modell: 'City 7',
         farbe: 'rot',
         typ: 'Trekkingrad',
-        art: 'Damenrad',
+        art: 'Trapezrahmen',
         schaltung: 'Kette',
         anzGaenge: '21',
         rahmenNummern: [{ rahmenNr: 'R-12345', nrPos: 'Sattelrohr' }],
@@ -56,7 +56,7 @@ describe('buildErrorMailBody — content', () => {
     expect(body).toContain('Modell: City 7');
     expect(body).toContain('Farbe: rot');
     expect(body).toContain('Radtyp: Trekkingrad');
-    expect(body).toContain('Radart: Damenrad');
+    expect(body).toContain('Rahmenform: Trapezrahmen');
     expect(body).toContain('Schaltung: Kette');
     expect(body).toContain('Anzahl Gänge: 21');
     expect(body).toContain('Rahmennummer: R-12345 (Sattelrohr)');

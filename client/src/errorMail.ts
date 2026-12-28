@@ -33,7 +33,7 @@ const BIKE_TEXT_ROWS: ReadonlyArray<readonly [keyof BikeEntry, string]> = [
   ['modell', 'Modell'],
   ['farbe', 'Farbe'],
   ['typ', 'Radtyp'],
-  ['art', 'Radart'],
+  ['art', 'Rahmenform'],
   ['schaltung', 'Schaltung'],
   ['anzGaenge', 'Anzahl Gänge'],
 ];

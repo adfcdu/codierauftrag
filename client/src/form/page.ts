@@ -16,20 +16,46 @@ import {
 import type { BikeEntry, RahmennummerEntry } from '../values.js';
 import { attachCombobox, syncComboArrows } from './combobox.js';
 
+/** Radtyp suggestions, sorted by typical frequency in Germany — most common
+ *  first, so laypeople find their type quickly. Grounding: ZIV market data
+ *  2025 (sales leaders Trekkingrad 31.3 %, Mountainbike 21.4 %, Cityrad/
+ *  Urban 16.6 %) plus stock presence (Hollandrad and Kinderrad/Jugendrad
+ *  are very common on the road despite lower current sales). Free text
+ *  remains possible via the datalist combobox. */
 export const TYP_LIST = [
   'Citybike',
-  'Dreirad',
-  'Faltrad',
-  'Hollandrad',
-  'Lastenrad',
-  'Liegerad',
-  'MTB',
-  'Rennrad',
-  'Sportrad',
   'Trekkingrad',
+  'Mountainbike',
+  'Hollandrad',
+  'Kinderrad',
+  'Jugendrad',
+  'Rennrad',
+  'Gravelrad',
+  'Faltrad',
+  'Hybrid/Fitnessbike',
+  'Lastenrad',
+  'Cruiser',
+  'Dreirad',
+  'Liegerad',
+  'Tandem',
 ];
 
-export const ART_LIST = ['Damenrad', 'Herrenrad', 'Jugendrad', 'Kinderrad', 'Mixed'];
+/** Rahmenform statt der veralteten Damenrad/Herrenrad-Kategorien — nach
+ *  typischer Häufigkeit sortiert. Die Aliase dienen der Laien-Erkennung:
+ *  Diamant/Herrenrad = gerades Oberrohr („Herrenrad“ ist der bekannte
+ *  Begriff), Trapez/Unisex = schräg abfallendes Oberrohr, Wave-/
+ *  Tiefeinsteiger = geschwungenes tiefes Oberrohr, Mixte = zwei dünne
+ *  seitliche Oberrohre. „Damenrad“ bleibt bewusst ohne Alias, weil es
+ *  historisch Wave-, Trapez- und Mixte-Rahmen bezeichnete. Freitext bleibt
+ *  über die Datalist-Combobox möglich (alte QR-Links mit art=Damenrad
+ *  o. ä. bleiben gültig). */
+export const ART_LIST = [
+  'Diamant/Herrenrad',
+  'Trapez/Unisex',
+  'Wave-/Tiefeinsteiger',
+  'Mixte-Rahmen',
+  'Sonderform',
+];
 
 export const SCHALTUNG_LIST = [
   'Kette',
@@ -781,11 +807,11 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
       rowStart(textField(doc, { id: fieldId('marke'), label: 'Marke', maxlength: MAX_LENGTHS['marke']!, dataField: 'marke' })),
       textField(doc, { id: fieldId('modell'), label: 'Modell', maxlength: MAX_LENGTHS['modell']!, dataField: 'modell' }),
       textField(doc, { id: fieldId('farbe'), label: 'Farbe', maxlength: MAX_LENGTHS['farbe']!, dataField: 'farbe' }),
-      // Zeile: Radtyp | Radart | Carbon-Rahmen (Carbon-Rahmen nur bei
+      // Zeile: Radtyp | Rahmenform | Carbon-Rahmen (Carbon-Rahmen nur bei
       // zeigeCarbonRahmen — ohne ihn bleibt die Zeile unvollständig; die
       // Schaltung-Zeile darunter beginnt dank row-start trotzdem in Spalte 1)
       textField(doc, { id: fieldId('typ'), label: 'Radtyp', maxlength: MAX_LENGTHS['typ']!, list: 'dl-typ', dataField: 'typ' }),
-      textField(doc, { id: fieldId('art'), label: 'Radart', maxlength: MAX_LENGTHS['art']!, list: 'dl-art', dataField: 'art' }),
+      textField(doc, { id: fieldId('art'), label: 'Rahmenform', maxlength: MAX_LENGTHS['art']!, list: 'dl-art', dataField: 'art' }),
       ...(config.zeigeCarbonRahmen ? [checkboxField(doc, fieldId('carbonRahmen'), 'Carbon-Rahmen', 'carbonRahmen')] : []),
       // Eigene Zeile: Schaltung | Anzahl Gänge (row-start als explizite Zeilengrenze)
       rowStart(textField(doc, { id: fieldId('schaltung'), label: 'Schaltung', maxlength: MAX_LENGTHS['schaltung']!, list: 'dl-schaltung', dataField: 'schaltung' })),

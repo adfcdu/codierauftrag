@@ -327,7 +327,7 @@ export function isTrailer(typ: string): boolean {
 /**
  * Which fields of the Fahrrad/Anhänger section apply: a trailer (anhaenger
  * toggle) has neither a Radtyp, a Pedelec drive, a carbon frame nor an Akku —
- * and neither a Radart, a Schaltung nor Gänge. While the toggle is active the
+ * and neither a Rahmenform, a Schaltung nor Gänge. While the toggle is active the
  * form hides those fields without clearing them (dom.ts → syncBikeFields;
  * entries stay in the DOM so an accidental toggle stays reversible) and
  * readForm masks them out of every snapshot (maskTrailerIrrelevantFields) —
