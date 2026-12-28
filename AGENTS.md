@@ -31,7 +31,7 @@ Don't mistake these errors for a broken repo.
 npm ci            # install
 npm test          # vitest, all tests under server/test/
 npm run lint      # eslint + tsc --noEmit (server AND client tsconfigs)
-npm run build     # tsc + vite build + scripts/check-bundle.mjs
+npm run build     # tsc + vite build + scripts/check-bundle.mjs + scripts/precompress.mjs
 ```
 
 All checks above must pass before you consider work done. Note:
@@ -41,6 +41,12 @@ All checks above must pass before you consider work done. Note:
 - The build verifies that the initial bundle contains no PDF bytes
   (jsPDF/bwip-js must stay in the lazy chunk loaded only on
   "Codierauftrag herunterladen" click).
+- jsPDF's unused optional imports (html2canvas/dompurify/canvg) are aliased
+  to `client/src/pdf/jspdfOptionalStub.ts` in `vite.config.ts` — do not
+  remove that alias; it keeps ~380 kB of dead chunks out of the build.
+- `scripts/precompress.mjs` writes .br/.gz siblings for text assets;
+  `server/src/app.ts` serves them via @fastify/static `preCompressed: true`.
+  Fixtures without compressed siblings fall back to identity — keep it that way.
 - `client/dist` is not tracked in git; the Docker build produces it.
 
 ## Editing and safety
@@ -146,7 +152,7 @@ codierauftrag/
 │  ├─ translit.map.ts          # umlaut→ASCII transliteration table
 │  ├─ qr.ts                    # QR URLs — form data in the URL fragment (#v=…)
 │  ├─ configTypes.ts           # AppConfig — the typed /api/config client view
-│  ├─ form/                    # DOM wiring: combobox, page, resolve (streetcode calls)
+│  ├─ form/                    # DOM wiring: combobox, page, resolve (streetcode calls, PDF chunk warm-up), pdfWarmup (idle-warm gate)
 │  └─ pdf/                     # LAZY CHUNK (loaded on "Codierauftrag herunterladen" click only)
 │     ├─ pdf.ts                # the A4 form layout in exact mm coordinates
 │     └─ barcodes.ts           # 1D barcode + QR rendering via bwip-js
@@ -155,6 +161,7 @@ codierauftrag/
 │  ├─ img/, fonts/             # self-hosted assets, no CDNs
 │  └─ impressum_datenschutz.html
 ├─ scripts/check-bundle.mjs    # build gate: no PDF bytes in the initial chunks
+├─ scripts/precompress.mjs     # build step: .br/.gz siblings for text assets (served preCompressed)
 ├─ .github/workflows/ci.yml    # test → build → Docker image → GHCR
 ├─ .env.example                # documented template for every config key
 └─ Dockerfile, compose.yaml    # multi-stage build, non-root, ./data volume
@@ -180,6 +187,12 @@ lookups from the form are all client-side (`values.ts`, `ein.ts`,
   testing against the real server.
 - Cache purge ages must stay strictly above the freshness window
   (`CACHE_MAX_AGE_DAYS`) — the startup guard rejects violations.
+- Expired cache rows are served **stale-while-revalidate** (`stale: true`
+  immediately + background revalidation under the same single-flight key,
+  `server/src/routes/streetcode.ts`). Only complete answers take the fast
+  path; stale street candidate lists are never served. Don't "fix" this
+  back to blocking cold lookups — the 4–14 s upstream latency must never
+  block a returning user.
 
 ## Running the real server locally
 
@@ -215,4 +228,6 @@ Gotchas that have bitten agents before:
   intentional: a plain `nohup … &` blocks the calling tool until timeout.
   `$!` is the wrapper's PID, hence the `ss`-based PID capture.
 - Cold street-code lookups hit the real ADFC upstream and take 4–14 s;
-  afterwards they are cached. Don't "fix" slow first responses.
+  afterwards they are cached. Don't "fix" slow first responses. (Expired
+  rows answer instantly via stale-while-revalidate — only never-seen
+  lookups are slow.)

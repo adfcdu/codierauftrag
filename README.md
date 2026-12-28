@@ -107,7 +107,7 @@ hochgeladen.
        │ fetch — nur drei Aufrufarten:
        │   GET /api/config      Vereinskonfiguration, keine Personendaten
        │   GET /api/streetcode  der getippte Ort + die Straße, sonst nichts
-       │   GET statische Dateien  gehasht, immutable
+       │   GET statische Dateien  gehasht, immutable, brotli/gzip vorkomprimiert
 ┌──────▼────────────────────────────────────────────────┐
 │ Fastify-Server (ein Node-Prozess)                     │
 │ • TypeBox-validierte API, Security-Header,            │
@@ -129,8 +129,10 @@ hochgeladen.
 `@sinclair/typebox` + `@fastify/static` auf dem Server; Vite + Vanilla-TS (kein
 React, kein Vue) im Client; `node:sqlite` als Cache (in Node integriert — keine
 nativen npm-Module); cheerio für die Upstream-HTML; jsPDF + `@bwip-js/browser`
-für das PDF, lazy geladen per dynamischem `import()` beim ersten Klick auf
-„Codierauftrag herunterladen“. Die exakten Versionen stehen in `package.json` und werden über
+für das PDF, lazy geladen per dynamischem `import()`: ein Warm-up bei der
+ersten Formular-Interaktion, beim Antippen des Download-Buttons
+(`pointerdown`) oder beim QR-Prefill lädt den Chunk im Hintergrund, spätestens
+lädt der Klick auf „Codierauftrag herunterladen“ ihn nach. Die exakten Versionen stehen in `package.json` und werden über
 die Lockfile/Dependabot gepflegt.
 
 ### Auflösungspfad (GET /api/streetcode)
@@ -141,6 +143,7 @@ Server ist darauf gebaut, Upstream-Aufrufe selten zu machen:
 | Situation | Verhalten |
 |---|---|
 | Frischer Cache-Treffer (im Frische-Fenster, `CACHE_MAX_AGE_DAYS`) | Antwort direkt aus SQLite in &lt; 20 ms (Budget), null Upstream-Aufrufe |
+| Abgelaufener Cache-Treffer (außerhalb des Frische-Fensters) | **Stale-while-revalidate**: die veraltete Antwort geht sofort raus (`stale: true`), der Upstream-Aufruf revalidiert im Hintergrund (gleiche Single-Flight-, Breaker- und Budget-Regeln) und frischert die Cache-Zeile — die 4–14 s Upstream-Latenz blockiert nie. Nur vollständige Antworten nehmen den Fast-Path (angefragte Straße ohne stale-Zeile → normaler Kaltabruf); stale Straßen-Kandidatenlisten werden nie ausgeliefert |
 | Gleiche Suche erneut, andere Schreibweise | eine Cache-Zeile — Schlüssel werden getrimmt, Whitespace zusammengezogen, casefoldet und `ß`→`ss` gefaltet (`fold()`) |
 | N gleichzeitige identische Suchen | **ein** Upstream-Aufruf — Single-Flight `Map<key, Promise>` dedupliziert |
 | Ort bereits aufgelöst (AGS bekannt) | GET-Follow-up nur für die Straße — eine Kalt-Suche (Ort+Straße) kostet genau **einen** Round-Trip |
@@ -228,7 +231,9 @@ Offline-Prozess des örtlichen Kreisverbands.
   Styles — abgesichert durch Tests gegen den echten Server, da der Vite-Dev-Server
   keine CSP sendet).
 - **Vollständig selbst gehostete Assets** — keine CDNs, keine externen Fonts, kein
-  Tracking. Die gebaute Seite lädt genau ein Same-Origin-Modul-Script.
+  Tracking. Die gebaute Seite lädt genau ein Same-Origin-Modul-Script. Fonts liegen
+  als WOFF2-Subsets bei (~35 kB statt ~160 kB TTF pro Roboto-Gewicht; Lizenztexte
+  in `client/public/fonts/`, Subset-Range im CSS-Kommentar von `coding.css`).
 - **Eingabevalidierung auf jeder Ebene**: TypeBox-Schemata auf der API; ein
   Fail-Fast-Startup-Guard für `.env` (siehe unten); realistische `maxlength`-Grenzen
   auf jedem Feld; überall sichere DOM-APIs — **kein `innerHTML` mit Nutzerdaten** im
@@ -338,9 +343,20 @@ für ein einseitiges Formular. Es ist vollständig reaktiv:
 - **Selbstanpassendes Logo**: eine canvas-gemessene binäre Suche bricht lange
   Kreisverband-Namen in bis zu 3 ausbalancierte Zeilen um, statt sie
   wegzuschrumpfen.
-- **Lazy-PDF-Chunk**: jsPDF + bwip-js werden erst beim ersten Klick auf
-  „Codierauftrag herunterladen“ geladen — das initiale Bundle enthält null PDF-Bytes (in CI
-  geprüft durch `scripts/check-bundle.mjs`).
+- **Lazy-PDF-Chunk**: jsPDF + bwip-js laden per dynamischem `import()` — Warm-ups
+  bei der ersten Formular-Interaktion, beim Antippen des Buttons (`pointerdown`),
+  beim QR-Prefill und im Leerlauf auf guten Verbindungen ohne Data-Saver
+  (`shouldWarmOnIdle` in `client/src/form/pdfWarmup.ts`) ziehen den Chunk im
+  Hintergrund nach, spätestens der Klick auf „Codierauftrag herunterladen“.
+  Das initiale Bundle enthält null PDF-Bytes (in CI geprüft durch
+  `scripts/check-bundle.mjs`); die ungenutzten jsPDF-Optionals (html2canvas,
+  DOMPurify, canvg) kürzt ein Build-Alias in `vite.config.ts` auf einen Stub weg.
+  Der Warm-up lädt auch das ADFC-Logo vor, das die PDF-Erzeugung sonst seriell
+  nachladen würde (`loadLogo` in `client/src/pdf/pdf.ts`).
+- **Vorkomprimierte Assets**: `scripts/precompress.mjs` (Teil von `npm run
+  build`) legt `.br`/`.gz`-Siblings neben die Text-Assets, der Server liefert
+  sie per `preCompressed` aus — der ~596 kB-PDF-Chunk überträgt sich so als
+  ~168 kB brotli statt roh.
 
 ## Der PDF-Auftrag
 
@@ -395,7 +411,7 @@ Barcode-Details:
 | `GET /api/streetcode?city&street[&ags]` | Ort/Straße → Codes. Zustände: `single`, `street_candidates`, `city_candidates`, `not_found`, `upstream_unavailable` (502), `rate_limited` (429), `invalid_request` (400). Das optionale `ags` (8-stellig) überspringt die Ortsauflösung. Kandidatenlisten werden serverseitig deterministisch sortiert — die Reihenfolge ist Teil des API-Vertrags. |
 | `GET /api/config` | eingefrorene, validierte öffentliche Teilmenge der `.env` (Preise, Schalter, Kontaktdaten, Barcode-Einstellungen, `zeitzone`, `version`) — einmal beim Start gebaut; der Client sieht nie rohe Umgebungsvariablen. |
 | `GET /healthz` | Liveness-Sonde (`200 ok`) — Grundlage des Docker-Healthchecks. |
-| alles andere | der gebaute Client aus `client/dist` (gehashte Assets immutable, `index.html` no-cache); unbekannte Nicht-API-Pfade erhalten eine beim Start gerenderte deutsche HTML-Fehlerseite (404/500) mit Kontaktzeilen je Konfiguration. |
+| alles andere | der gebaute Client aus `client/dist` (gehashte Assets immutable und brotli/gzip-vorkomprimiert, `index.html` no-cache); unbekannte Nicht-API-Pfade erhalten eine beim Start gerenderte deutsche HTML-Fehlerseite (404/500) mit Kontaktzeilen je Konfiguration. |
 
 Alle Texte für Nutzer*innen sind deutsch und leben im Client; das JSON trägt nur
 Zustände und Flags. Cache-Treffer, Stale-Antworten und Auflösungs-Flags
@@ -477,7 +493,7 @@ In einer normalen Terminal-Shell ohne dieses Erbe kann das Präfix entfallen.
 npm ci            # Installation (~3 s)
 npm test          # komplette Test-Suite (rund 30 s)
 npm run lint      # eslint + tsc --noEmit (Server + Client)
-npm run build     # tsc + vite build + Bundle-Check (kein jsPDF/bwip-js in den initialen Chunks)
+npm run build     # tsc + vite build + Bundle-Check + Precompress (.br/.gz für statische Assets)
 
 # den echten Server lokal starten:
 mkdir -p data
