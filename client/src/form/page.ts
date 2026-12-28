@@ -133,7 +133,12 @@ function textField(
 }
 
 /** Toggle switch: the input stays the semantic state source (values.ts reads
- *  .checked); the whole label row is the touch target. */
+ *  .checked). The only touch target is the switch itself (CSS: label
+ *  pointer-events:none, inherited by the text span) — the label text behaves
+ *  like the text-field labels (black, no hover, not clickable; they have no
+ *  htmlFor either) and the empty grid cell stays inert, so a scrolling tap
+ *  cannot flip the toggle (e.g. Carbon-Rahmen). htmlFor keeps the semantic
+ *  label association for screen readers and keyboard. */
 function checkboxField(
   doc: Document,
   id: string,

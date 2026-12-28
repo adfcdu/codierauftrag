@@ -1205,37 +1205,48 @@ input[list]::-webkit-calendar-picker-indicator {
    Zweizeiliger Block wie die Textfelder in derselben Grid-Spalte:
    Labeltext oben (gleicher Rhythmus wie .input-text label), Schalter
    darunter linksbündig — so sitzen alle Steuerelemente spaltenweise
-   im selben Raster. Touch-Ziel ist der ganze Label-Block;
-   der Schalter selbst misst 44×24 px. Ein = ADFC-Blau, Aus = hellgrau. */
+   im selben Raster. Ein = ADFC-Blau, Aus = hellgrau.
+   Einzige Touch-Target ist der Schalter selbst (72×40 px): die ganze
+   Label-Box ist per pointer-events:none inert (vererbt an den Text-span),
+   so verhält sich der Toggle-Text exakt wie die Labels der Textfelder —
+   schwarz, ohne Hover-Effekt, nicht anklickbar (die haben ebenso kein
+   htmlFor). Der leere Rest der Grid-Zelle ist ebenso inert: ein Tipp-
+   oder Scroll-Gest neben dem Toggle (mobil einspaltig: neben/unter ihm)
+   kann ihn nicht mehr versehentlich umschalten, z. B. den Carbon-Rahmen.
+   Die semantische Label-Zuordnung (htmlFor) bleibt für Screenreader
+   und Tastatur bestehen. */
 label.toggle {
     display: block;
+    /* kein Klick-Target, vererbt an .toggle-text; nur das input
+       heilt das mit explizitem pointer-events:auto */
+    pointer-events: none;
     /* Zeilenabstand liefert der row-gap des Formular-Grids */
     font-size: var(--text-md);
     /* gleiche Lesbarkeit wie die Feldlabels: Schwarz, normalgewichtig */
     color: #000;
     font-weight: 400;
     line-height: 1.2;
-    cursor: pointer;
 }
 label.toggle .toggle-text {
     display: block;
     margin-bottom: 4px; /* wie .input-text label */
-    transition: color 0.15s ease;
-}
-label.toggle:hover .toggle-text {
-    color: var(--adfc-blue);
 }
 label.toggle input {
     appearance: none;
     -webkit-appearance: none;
     display: block;
-    width: 48px;
-    height: 28px;
-    /* linksbündig unter dem Labeltext (wie die Inputs der Textfelder) und
-       vertikal zentriert im 40-px-Band, in dem bei Textfeldern der Input
-       sitzt: (40−28)/2 = 6px unter der Labelzeile */
-    margin: 6px 0 0;
-    border-radius: 14px;
+    /* einziges Target = genau der Schalter (72×40 px); heilt das vom
+       Label geerbte pointer-events:none */
+    pointer-events: auto;
+    width: 72px;
+    height: 40px;
+    /* linksbündig unter dem Labeltext und exakt im selben 40-px-Band
+       wie die Inputs der Textfelder: gleiche Höhe (40px) und gleicher
+       Abstand unter der Labelzeile — der kommt aus der margin-bottom:4px
+       des .toggle-text, das input selbst hat margin-top 0 (kollabierende
+       Margins ergeben so oder so max(4,0) = 4px) */
+    margin: 0;
+    border-radius: 20px;
     /* Aus-Zustand: helles neutrales Grau — hebt sich klar vom blauen
        Ein-Zustand ab und wirkt auf dem grauen Kartenhintergrund nicht
        wie ein zweiter schwerer Block */
@@ -1247,10 +1258,10 @@ label.toggle input {
 label.toggle input::after {
     content: "";
     position: absolute;
-    top: 2px;
-    left: 2px;
-    width: 24px;
-    height: 24px;
+    top: 4px;
+    left: 4px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     background-color: #fff;
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
@@ -1260,21 +1271,19 @@ label.toggle input:checked {
     background-color: var(--adfc-blue);
 }
 label.toggle input:checked::after {
-    /* 48 − 24 (Knob) − 2 × 2 (Inset) = 20px — unverändert, da Track von 44→48px
-       und Knob von 20→24px gleich viel wachsen */
-    transform: translateX(20px);
+    /* 72 − 32 (Knob) − 2 × 4 (Inset) = 32px — der Knob wandert genau
+       seine eigene Breite */
+    transform: translateX(32px);
 }
 label.toggle input:focus-visible {
     outline: 2px solid rgba(0, 75, 124, 0.55);
     outline-offset: 2px;
 }
 /* Deaktivierter Toggle („Akku codieren“ ohne Pedelec/E-Bike): Text und
-   Schalter ausgegraut, kein Hover-Blau und kein Zeiger — der Schalter
-   bleibt sichtbar, damit die Zeile im Raster nicht springt. */
-.input-check.disabled label.toggle,
-.input-check.disabled label.toggle:hover .toggle-text {
+   Schalter ausgegraut, kein Zeiger am Schalter — der Schalter bleibt
+   sichtbar, damit die Zeile im Raster nicht springt. */
+.input-check.disabled label.toggle {
     color: var(--color-medium);
-    cursor: default;
 }
 .input-check.disabled label.toggle input {
     background-color: #dcdde0;
