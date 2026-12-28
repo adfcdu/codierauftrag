@@ -121,7 +121,9 @@ export function emptyState(): StreetcodeState {
  * dynamic (form/page.ts → BikeSections.rahmennummernOf): each
  * `.rahmennummer-row` wrapper carries one input per data-field, so reading
  * works regardless of row count. `scope` is the section element (or the
- * document for a single-section form).
+ * document for a single-section form). Rows soft-removed via „−“ are
+ * detached from the section (form/page.ts parks them on a restore stack),
+ * so they are neither read nor counted anywhere until „+“ restores them.
  */
 export function readRahmenNummern(scope: ParentNode): RahmennummerEntry[] {
   return Array.from(scope.querySelectorAll<HTMLElement>('.rahmennummer-row')).map((row) => ({
@@ -153,6 +155,11 @@ export function readForm(doc: Document): FormValues {
   }
   values.mitglied = (doc.getElementById('mitglied') as HTMLInputElement | null)?.checked ?? false;
   const sections = Array.from(doc.querySelectorAll<HTMLElement>('.bike-section'));
+  // Weich entfernte Abschnitte/Zeilen (form/page.ts) sind aus dem Dokument
+  // ausgeklinkt und werden hier nicht gelesen: sie zählen ab dem Entfernen
+  // nirgends mehr mit (Preis, PDF, QR, EIN, Fehler-Mail), bis „+“ sie mit
+  // allen Eingaben zurückholt. Wie beim Anhänger-Toggle bleibt das
+  // versehentliche Entfernen so reversibel.
   // Anhänger aktiv: die Fahrrad-Felder sind im Formular nur ausgeblendet —
   // ihre Einträge bleiben im DOM erhalten (ein versehentlich aktivierter
   // Toggle bleibt durch erneutes Klicken umkehrbar), ab diesem Snapshot

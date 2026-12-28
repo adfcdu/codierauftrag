@@ -183,12 +183,16 @@ export interface BuiltPage {
  *  participate directly in the form grid (CSS: display: contents). */
 export interface RahmennummerRows {
   /** Append a row (optionally prefilled); returns the row element, or null
-   *  when MAX_RAHMENNUMMERN is reached. */
+   *  when MAX_RAHMENNUMMERN is reached. Without a prefill entry the most
+   *  recently soft-removed row is restored first — at its old position and
+   *  with all its inputs. */
   addRow(entry?: RahmennummerEntry): HTMLElement | null;
-  /** Remove a row element — never the first row, never below one row. */
+  /** Soft-remove a row element: it is detached from the section (inputs
+   *  kept) and parked on a restore stack — never the first visible row,
+   *  never below one visible row. */
   removeRow(row: HTMLElement): void;
   /** Rebuild all rows from entries (QR prefill), capped at MAX_RAHMENNUMMERN;
-   *  always leaves at least one row. */
+   *  always leaves at least one row. Discards parked rows. */
   setRows(entries: RahmennummerEntry[]): void;
 }
 
@@ -199,12 +203,16 @@ export interface RahmennummerRows {
  *  `.bike-actions` row with the +/− buttons. */
 export interface BikeSections {
   /** Append a section (optionally prefilled); returns the section element,
-   *  or null when MAX_BIKES is reached. */
+   *  or null when MAX_BIKES is reached. Without a prefill entry the most
+   *  recently soft-removed section is restored first — at its old position
+   *  and with all its inputs. */
   add(bike?: BikeEntry): HTMLElement | null;
-  /** Remove a section element — never the first, never below one section. */
+  /** Soft-remove a section element: it is detached from the form (inputs
+   *  kept) and parked on a restore stack — never the first visible section,
+   *  never below one visible section. */
   remove(section: HTMLElement): void;
   /** Rebuild all sections from entries (QR prefill), capped at MAX_BIKES;
-   *  always leaves at least one section. */
+   *  always leaves at least one section. Discards parked sections. */
   set(bikes: BikeEntry[]): void;
   /** All section elements in form order. */
   all(): HTMLElement[];
@@ -615,6 +623,15 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   // fortlaufenden, nie wiederverwendeten Suffix (die Combobox-Listen-IDs
   // leiten sich davon ab); gelesen werden die Werte über data-field
   // innerhalb des Abschnitts (values.ts → readForm).
+  //
+  // Entfernen (−) ist WEICH (versehentliches Klick soll nichts zerstören):
+  // Abschnitt bzw. Zeile wird samt aller Eingaben und Toggle-Stände aus dem
+  // Formular ausgeklinkt — an seiner Stelle bleibt ein Kommentar-Marker,
+  // der die alte Position markiert — und auf einem LIFO-Stapel geparkt.
+  // Ausgeklinkte Elemente sieht readForm nicht mehr: sie zählen ab dem
+  // Entfernen nirgends mit (Preis, PDF, QR, EIN, Fehler-Mail). „+“ holt
+  // das zuletzt Entfernte an seiner alten Position mit allen Eingaben
+  // zurück, bevor eine neue Section/Zeile gebaut wird.
   let seq = 0;
   const rahmenControllers = new Map<HTMLElement, RahmennummerRows>();
 
@@ -691,7 +708,22 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
       });
     };
 
+    /** Geparkte (weich entfernte) Zeilen dieses Abschnitts: LIFO-Stapel aus
+     *  Zeile + Kommentar-Marker, der ihre alte Position markiert. */
+    const removedRows: Array<{ row: HTMLElement; marker: Comment }> = [];
+
     const addRow = (entry?: RahmennummerEntry): HTMLElement | null => {
+      // „+“ ohne Prefill holt zuerst die zuletzt entfernte Zeile zurück —
+      // an ihrer alten Position und mit allen Eingaben; erst wenn der
+      // Stapel leer ist, wird eine neue Zeile gebaut.
+      if (entry === undefined && rows().length < MAX_RAHMENNUMMERN) {
+        const parked = removedRows.pop();
+        if (parked) {
+          parked.marker.replaceWith(parked.row);
+          refreshActions();
+          return parked.row;
+        }
+      }
       if (rows().length >= MAX_RAHMENNUMMERN) return null;
       const row = buildRahmenRow(entry);
       section.insertBefore(row, sectionActions);
@@ -704,11 +736,21 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
       removeRow(row) {
         const allRows = rows();
         if (allRows.length <= 1 || allRows[0] === row) return; // die erste Zeile bleibt stehen
+        // Weich entfernen: ausklinken statt zerstören — die Eingaben
+        // bleiben am Element erhalten, die Zeile zählt ab hier nirgends
+        // mehr mit (readForm sieht nur angehängte Zeilen).
+        const marker = doc.createComment('rahmennummer-row');
+        row.before(marker);
         row.remove();
+        removedRows.push({ row, marker });
         refreshActions();
       },
       setRows(newEntries) {
         for (const row of rows()) row.remove();
+        // Geparkte Zeilen samt Markern verwerfen (QR-Prefill ersetzt das
+        // ganze Formular)
+        for (const parked of removedRows) parked.marker.remove();
+        removedRows.length = 0;
         const capped = newEntries.slice(0, MAX_RAHMENNUMMERN);
         if (capped.length === 0) addRow();
         else for (const entry of capped) addRow(entry);
@@ -807,7 +849,21 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
     syncComboArrows(doc);
   };
 
+  /** Geparkte (weich entfernte) Abschnitte: LIFO-Stapel aus Abschnitt +
+   *  Kommentar-Marker, der seine alte Position im Formular markiert. */
+  const removedSections: Array<{ section: HTMLElement; marker: Comment }> = [];
+
   const addSection = (bike?: BikeEntry): HTMLElement | null => {
+    // „+“ ohne Prefill holt zuerst den zuletzt entfernten Abschnitt zurück
+    // (alte Position, alle Eingaben); erst danach wird einer neu gebaut.
+    if (bike === undefined && bikeSectionEls().length < MAX_BIKES) {
+      const parked = removedSections.pop();
+      if (parked) {
+        parked.marker.replaceWith(parked.section);
+        refreshBikeActions();
+        return parked.section;
+      }
+    }
     if (bikeSectionEls().length >= MAX_BIKES) return null;
     const section = buildBikeSection(bike);
     form.insertBefore(section, genPdf);
@@ -820,15 +876,23 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
     remove(section) {
       const sections = bikeSectionEls();
       if (sections.length <= 1 || sections[0] === section) return; // der erste Abschnitt bleibt stehen
+      // Weich entfernen: ausklinken statt zerstören — Eingaben, Toggle-
+      // Stände und der Rahmennummer-Controller bleiben erhalten, der
+      // Abschnitt zählt ab hier nirgends mehr mit (readForm sieht nur
+      // angehängte Abschnitte).
+      const marker = doc.createComment('bike-section');
+      section.before(marker);
       section.remove();
-      rahmenControllers.delete(section);
+      removedSections.push({ section, marker });
       refreshBikeActions();
     },
     set(entries) {
-      for (const section of bikeSectionEls()) {
-        section.remove();
-        rahmenControllers.delete(section);
-      }
+      for (const section of bikeSectionEls()) section.remove();
+      // Geparkte Abschnitte samt Markern verwerfen (QR-Prefill ersetzt das
+      // ganze Formular); die Controller-Map wird komplett geleert.
+      for (const parked of removedSections) parked.marker.remove();
+      removedSections.length = 0;
+      rahmenControllers.clear();
       const capped = entries.slice(0, MAX_BIKES);
       if (capped.length === 0) addSection();
       else for (const bike of capped) addSection(bike);

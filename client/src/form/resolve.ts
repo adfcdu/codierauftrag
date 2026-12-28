@@ -196,7 +196,11 @@ export function wireForm(
   // Dynamische Fahrrad/Anhänger-Abschnitte und Rahmennummer-Zeilen
   // (page.ts → BuiltPage.bikes): Die Abschnitte und Zeilen existieren zur
   // Wire-Zeit teils erst zur Laufzeit, daher laufen Klicks auf +/− und
-  // Eingaben in den Abschnitten über Delegation am Formular. Nach dem
+  // Eingaben in den Abschnitten über Delegation am Formular. Hinzufügen
+  // und Entfernen ist weich (page.ts): − klinkst Abschnitt/Zeile samt
+  // aller Eingaben aus und parkt sie auf einem Stapel (ab dann zählt er
+  // nirgends mehr mit), + holt das zuletzt Entfernte mit allen Eingaben
+  // zurück, bevor eine neue Section/Zeile gebaut wird. Nach dem
   // Hinzufügen wandert der Fokus in das neue Feld, nach dem Entfernen auf
   // den + Button der letzten Zeile/des letzten Abschnitts (der geklickte
   // Button wird beim Neusetzen der Aktionen ersetzt und verlöre den Fokus).
