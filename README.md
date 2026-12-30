@@ -70,7 +70,7 @@ wird:
 ```
 DU00 01356 006 FÖ 26
 │││  │     │   ││  └─ Jahr der Codierung (2-stellig, falls INKLUSIVE_JAHR)
-│││  │     │   │└─ Initialen der Eigentümer*in (Umlaute roh; im Barcode transliteriert)
+│││  │     │   │└─ Initialen der Eigentümer*in (Anzeige == Barcode-Inhalt; Umlaute roh nur in Modus A)
 │││  │     │└─ Hausnummer mod 1000, mit Nullen aufgefüllt ('?' falls nicht auswertbar)
 │││  └─ Straßen-Code aus der ADFC-Straßendatenbank
 ││└─ Unterkennzahl der Stadt im Kreis ('-' für Berlin/Hamburg)
@@ -232,8 +232,11 @@ Offline-Prozess des örtlichen Kreisverbands.
   keine CSP sendet).
 - **Vollständig selbst gehostete Assets** — keine CDNs, keine externen Fonts, kein
   Tracking. Die gebaute Seite lädt genau ein Same-Origin-Modul-Script. Fonts liegen
-  als WOFF2-Subsets bei (~35 kB statt ~160 kB TTF pro Roboto-Gewicht; Lizenztexte
-  in `client/public/fonts/`, Subset-Range im CSS-Kommentar von `coding.css`).
+  als WOFF2-Subsets bei (variable Roboto, wght 100–900: latin ~51 kB immer,
+  greek-cyrillic ~59 kB nur bei Bedarf via `unicode-range`; Lizenztexte in
+  `client/public/fonts/`, Subset-Ranges im CSS-Kommentar von `coding.css`).
+  Das PDF bettet dieselbe Familie als statische TTF-Subsets ein (lazy erst
+  beim Download, ~88 kB pro Schnitt, per Brotli halbiert ausgeliefert).
 - **Eingabevalidierung auf jeder Ebene**: TypeBox-Schemata auf der API; ein
   Fail-Fast-Startup-Guard für `.env` (siehe unten); realistische `maxlength`-Grenzen
   auf jedem Feld; überall sichere DOM-APIs — **kein `innerHTML` mit Nutzerdaten** im
@@ -368,8 +371,7 @@ für ein einseitiges Formular. Es ist vollständig reaktiv:
 
 `client/src/pdf/pdf.ts` rendert das Auftragslayout in exakten Millimeter-Koordinaten
 (A4 hochkant) — diese Implementierung ist die Referenz für das Dokument: Kopfband,
-Ausfertigungs-Labels, die rote Umlaut-Warnung („Umlaute und/oder Akzente im Code!“),
-wenn die angezeigte EIN vom transliterierten Barcode-Label abweicht, EIN-Wertezeile
+Ausfertigungs-Labels, EIN-Wertezeile
 mit 1-D-Barcode und jsPDF-gezeichnetem Label, QR-Code mit Ruhezone und Rahmen,
 Datenboxen, Eigentumserklärung, Aufbewahrungs-Einwilligung, Gebührenblock
 (Betrag mit Mitgliedsstatus, Codierverfahren je Position, optionale
@@ -387,28 +389,41 @@ Rechter Block und Rechtstext links beginnen auf beiden Ausfertigungen fix bei
 gemeinsam nach unten. Die Carbon-Warnung steht vertikal mittig in der Lücke
 zwischen Datenblock und Block.
 
+Das PDF bettet **Roboto** ein (statische TTF-Subsets 400/700, Identity-H, lazy
+erst beim Download geladen) statt der Base-14-Schrift Helvetica — es druckt
+damit alle Zeichen, die das Formular annimmt (Latin Extended-A/B, Griechisch,
+Kyrillisch, € …). Was nicht druckbar ist (CJK, Emoji, polytonisches
+Griechisch), blockiert bereits die Formular-Validierung mit deutscher Meldung;
+`client/src/generated/fontCoverage.ts` (generiert aus der Font-cmap via
+`scripts/build-fonts.py`) ist dafür die einzige Wahrheit.
+
 Barcode-Details:
 
 - **EIN-Code (1-D-Barcode oder QR)**: `code128` / `code39` / `code39ext` via
   bwip-js (der `C39E+`-Konfigurations-Alias mappt auf `code39ext` + Prüfzeichen);
   mit `BARCODE_TYP=QR` ersetzt ein QR-Code die Balken — gleiche EIN als Inhalt,
   in Balkenhöhe über dem unveränderten EIN-Label. Standard ist
-  `BARCODE_TYP=CODE128` mit `UMLAUTE_IM_BARCODE=true`: Latin-1-
-  Umlaute (äöüß …) bleiben erhalten und werden via FNC4 kodiert (`code128`) bzw.
-  nativ als UTF-8 (`qr`). Nur `code128`/`qr` beherrschen das — bei
-  `code39`/`code39ext` (und bei `UMLAUTE_IM_BARCODE=false`)
-  läuft stattdessen die längenerhaltende Akzent-Transliteration (`ß→s`, `Ä→A`,
-  `€→E`, Latin-Extended, vietnamesische Diakritika), sodass der Code nie länger
-  als die EIN wird. Die EIN hat feste Länge (16 Zeichen: Kennz 2 + AGS 2 +
-  Straße 5 + HNr 3 + Initialen 2 + Jahr 2); die Initialen sind immer genau zwei
-  Zeichen (Anfangsbuchstabe Vorname + Nachname, `ß` bleibt `ß`). Weicht der
-  Code-Inhalt von der angezeigten EIN ab, druckt das PDF eine rote Warnzeile
-  mit dem Hinweis, den Code manuell am Codiergerät einzugeben.
+  `BARCODE_TYP=CODE128` mit `UMLAUTE_IM_BARCODE=true` (Modus A): Die deutsche
+  Tastatur inklusive ÄÖÜäöüß bleibt roh erhalten (Umlaute via FNC4 kodiert bei
+  `code128`, nativ als UTF-8 bei `qr`) — alles andere wird längenerhaltend
+  transliteriert. Bei `code39`/`code39ext` und mit `UMLAUTE_IM_BARCODE=false`
+  (Modus B) gilt die ASCII-Tastatur als Whitelist, also werden auch die Umlaute
+  transliteriert (`ß→s`, `Ä→A`, `€→E`, Latin-Extended, vietnamesische
+  Diakritika), sodass der Code nie länger als die EIN wird. Die EIN hat feste
+  Länge (16 Zeichen: Kennz 2 + AGS 2 + Straße 5 + HNr 3 + Initialen 2 + Jahr 2);
+  die Initialen sind immer genau zwei Zeichen (Anfangsbuchstabe Vorname +
+  Nachname, `ß` bleibt `ß`). Barcode-Inhalt und EIN-Anzeige (PDF wie Formular)
+  folgen derselben Modus-Regel und sind daher immer identisch — die frühere rote
+  Warnzeile („manuell am Codiergerät eingeben“) ist entfallen.
 - **QR-Code (Reload-URL)**: ECC-Level M mit 4-Modul-Ruhezone; ein dreistufiger
   Kapazitäts-Wächter hält die Erzeugung robust — überschreitet ein pathologischer
   Payload M, wird einmal mit ECC L erneut versucht (deckt alle realistischen Worst
   Cases bei den Feld-Maxlengths ab); schlägt auch das fehl, rendert die Seite
   **ohne** QR-Code und Hinweis, statt den Download scheitern zu lassen.
+  Beim Öffnen eines Reload-Links werden Werte mit inzwischen nicht druckbaren
+  Zeichen still verworfen (die Felder bleiben leer); alle Freitext-Eingaben
+  werden NFC-normalisiert, damit Formular, QR-Reload, EIN und PDF dieselben
+  Codepoints verarbeiten.
 
 ## Server-API
 
