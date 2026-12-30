@@ -40,11 +40,15 @@ describe('scripts/precompress.mjs', () => {
     writeFileSync(join(dir, 'assets', 'app.css'), css);
     // already-compressed binary format — must be skipped
     writeFileSync(join(dir, 'assets', 'logo.png'), Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]));
+    // TTF is compressible (brotli roughly halves it) — the lazy PDF fonts rely on that
+    const ttf = Buffer.alloc(4096);
+    for (let i = 0; i < ttf.length; i++) ttf[i] = i % 251;
+    writeFileSync(join(dir, 'assets', 'font.ttf'), ttf);
 
     const out = execFileSync(process.execPath, [script, dir], { encoding: 'utf8' });
     expect(out).toContain('precompress OK');
 
-    for (const f of ['app.js', 'app.css']) {
+    for (const f of ['app.js', 'app.css', 'font.ttf']) {
       const raw = readFileSync(join(dir, 'assets', f));
       const br = readFileSync(join(dir, 'assets', `${f}.br`));
       const gz = readFileSync(join(dir, 'assets', `${f}.gz`));

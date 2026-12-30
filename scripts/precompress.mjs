@@ -17,8 +17,11 @@ import { extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { brotliCompressSync, gzipSync, constants } from 'node:zlib';
 
-/** Text assets benefit from compression; binary formats are already compressed. */
-const COMPRESSIBLE = new Set(['.js', '.css', '.html', '.svg', '.json', '.txt', '.webmanifest']);
+/** Text assets benefit from compression; woff2/png/ico are already compressed and
+ *  skipped. TTF is NOT pre-compressed (brotli roughly halves it) — the PDF font
+ *  files are fetched lazily on "Codierauftrag herunterladen", so their transfer
+ *  size matters. */
+const COMPRESSIBLE = new Set(['.js', '.css', '.html', '.svg', '.json', '.txt', '.webmanifest', '.ttf']);
 
 const BROTLI_QUALITY = 11; // build-time only — squeeze the last percent out
 const GZIP_LEVEL = 9;
