@@ -179,3 +179,25 @@ export function setGenPdfBusy(page: BuiltPage, busy: boolean): void {
   page.genPdf.classList.toggle('busy', busy);
   page.genPdf.disabled = busy;
 }
+
+/**
+ * German error message directly under the download button (font load or
+ * generation failure). Reuses the .validation-msg styling; false removes it.
+ * The button is the last form child, so the message is appended after it.
+ */
+export function showGenPdfError(page: BuiltPage, msg: string | false): void {
+  const doc = page.genPdf.ownerDocument;
+  const existing = page.genPdf.nextElementSibling;
+  const existingMsg =
+    existing && existing.tagName === 'P' && existing.classList.contains('validation-msg')
+      ? (existing as HTMLParagraphElement)
+      : null;
+  if (msg === false) {
+    existingMsg?.remove();
+    return;
+  }
+  const p = existingMsg ?? (doc.createElement('p') as HTMLParagraphElement);
+  p.className = 'validation-msg';
+  p.textContent = msg;
+  if (!existingMsg) page.genPdf.after(p);
+}

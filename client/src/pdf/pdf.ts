@@ -24,6 +24,8 @@ import {
 import { encodeUrl } from '../qr.js';
 import { renderEinCode, renderQrCode } from './barcodes.js';
 import type { BarcodeDeps } from './barcodes.js';
+import { CAP_RATIO, DESC_RATIO, FONT_FAMILY, loadAppFonts, setAppFont } from './font.js';
+import type { FontDataOverride } from './font.js';
 
 const LEFT_X = 9;
 const RIGHT_X = 201;
@@ -61,9 +63,10 @@ const WARNING_GAP_BELOW = 1;
 const LEGAL_TEXT_TOP = 179;
 
 const PT_TO_MM = 25.4 / 72;
-const CELL_HEIGHT_RATIO = 1.25; // line-box height per font size
-const CAP_RATIO = 0.7176; // Helvetica cap height (em)
-const DESC_RATIO = 0.207; // Helvetica descender (em)
+const CELL_HEIGHT_RATIO = 1.25; // line-box height per font size (layout choice, not a font metric)
+/* CAP_RATIO / DESC_RATIO are imported from ./font.js (embedded Roboto metrics,
+ * verified against the TTFs by scripts/build-fonts.py check). Previously
+ * Helvetica: CAP_RATIO 0.7176, DESC_RATIO 0.207. */
 
 /** One text line: height, per-font metrics. */
 function lineMetrics(fontSizePt: number): { lh: number; cap: number; desc: number } {
@@ -84,7 +87,7 @@ const BARCODE_W = RIGHT_X - BARCODE_X; // 60.5
 const EIN_CODE_TOP = 41;
 /** 1D barcode: bars band height (mm) inside the BARCODE_W×19 cell. */
 const BARCODE_BAR_H = 15.5;
-/** 1D barcode label size (pt) — jsPDF helvetica, drawn by this module. */
+/** 1D barcode label size (pt) — embedded Roboto, drawn by this module. */
 const BARCODE_LABEL_SIZE = 8;
 /** Label line top (mm) — identical in every mode, directly under the code
  *  (1.5 mm below the 1D bar band, which ends at 56.5). */
@@ -127,6 +130,9 @@ export interface PdfOverrides {
   /** fixed "now" for the EIN year + default footer timestamp (tests) */
   now?: Date;
   barcodeDeps?: BarcodeDeps;
+  /** Embedded font payloads as base64 (defaults to fetching the TTFs over HTTP);
+   *  tests inject the committed subset files from disk. */
+  fontData?: FontDataOverride;
 }
 
 export function footerTimestamp(zeitzone: string, now: Date = new Date()): string {
@@ -204,9 +210,18 @@ export async function buildPdf(
   overrides: PdfOverrides = {},
 ): Promise<PdfBuildResult> {
   const { values, state } = inputs;
-  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
+  // putOnlyUsedFonts: jsPDF subsets the embedded TTFs to the used glyphs at save
+  // time — the TTF size costs transfer only, not the resulting PDF size.
+  const doc = new jsPDF({
+    unit: 'mm',
+    format: 'a4',
+    orientation: 'portrait',
+    compress: true,
+    putOnlyUsedFonts: true,
+  });
   const now = overrides.now ?? new Date();
   doc.setProperties({ title: pdfTitle(config.zeitzone, now), author: config.kreisVerband });
+  await loadAppFonts(doc, overrides.fontData);
 
   const parts = einDisplayParts(values, state, now);
   const displayedEin = einDisplayText(values, state, now);
@@ -235,8 +250,7 @@ export async function buildPdf(
   // ── cell/text helpers (valign M = centered; 1 mm left cell padding) ──
 
   function setFont(size: number, style: 'normal' | 'bold' = 'normal'): void {
-    doc.setFont('helvetica', style);
-    doc.setFontSize(size);
+    setAppFont(doc, size, style);
   }
 
   const PAD = 1; // horizontal cell padding
@@ -685,10 +699,10 @@ export async function buildPdf(
     // square, centered in the cell, growing upward from the label into the
     // free space below the logo (top drops to EIN_CODE_TOP when the umlaut
     // warning occupies y 33..39.2).
-    // bwip-js renders the bars only; the label is drawn by jsPDF in the PDF's
-    // own font (helvetica 8) — bwip-js cannot use it: its text engine knows the
-    // built-in OCR fonts or a TTF registered via loadFont, while jsPDF's
-    // helvetica is a base-14 PDF font with no font file.
+    // bwip-js renders the bars only; the label is drawn by jsPDF in the embedded
+    // Roboto (8 pt) — bwip-js cannot use it: its text engine knows the built-in
+    // OCR fonts or a TTF registered via loadFont, while this label goes through
+    // jsPDF's text API with the font registered by ./font.js.
     const qrMode = config.barcodeTyp === 'qr';
     const einCodeDataUrl = renderEinCode(config, barcodeContent, overrides.barcodeDeps);
     if (einCodeDataUrl) {
@@ -707,7 +721,7 @@ export async function buildPdf(
         doc.addImage(einCodeDataUrl, 'PNG', BARCODE_X, EIN_CODE_TOP, BARCODE_W, BARCODE_BAR_H);
       }
     }
-    // label: helvetica 8, justified across the EIN-code cell — exakt der kodierte
+    // label: Roboto 8, justified across the EIN-code cell — exakt der kodierte
     // Inhalt (AO bei ASCII-Fold, ÄÖ bei FNC4 bzw. UTF-8 im QR). Eigenes Label,
     // weil bwip-js nur Balken malt. Zeilen-Top y=58 in jedem Modus: 1.5 mm
     // Abstand unter dem Code (1D-Balkenband endet y=56.5, QR-Unterkante ebenso).
@@ -1016,7 +1030,7 @@ export async function buildPdf(
   return { doc, qrOmitted };
 }
 
-/** Fit a text into targetWidth via a helvetica-metrics binary search. */
+/** Fit a text into targetWidth via a Roboto-metrics binary search. */
 export function optimizeFontsize(
   doc: jsPDF,
   text: string,
@@ -1025,7 +1039,7 @@ export function optimizeFontsize(
   min = 6,
   max = 20,
 ): number {
-  doc.setFont('helvetica', 'normal');
+  doc.setFont(FONT_FAMILY, 'normal');
   if (textWidthAt(doc, text, min) >= targetWidth - tol) return min;
   if (textWidthAt(doc, text, max) <= targetWidth + tol) return max;
   let lo = min;

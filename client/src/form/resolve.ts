@@ -14,6 +14,7 @@ import {
   buildDatalist,
   genPdfEnabled,
   setBusy,
+  showGenPdfError,
   showMessage,
   setGenPdfBusy,
   syncBikeFields,
@@ -258,12 +259,24 @@ export function wireForm(
     const values = readForm(doc);
     if (!genPdfEnabled(values, state) || pdfBusy) return; // the gate is live — never generate an invalid PDF
     pdfBusy = true;
+    showGenPdfError(page, false); // clear a previous failure message
     const startedAt = Date.now();
     setGenPdfBusy(page, true);
     void (async () => {
       try {
         const { generatePdf } = await import('../pdf/pdf.js');
         await generatePdf(CONFIG, { values, state });
+      } catch (err) {
+        // FontLoadError carries its own German message; anything else gets a
+        // generic one. No import of the error class — it lives in the lazy
+        // chunk, so the check duck-types on the error name.
+        showGenPdfError(
+          page,
+          err instanceof Error && err.name === 'FontLoadError'
+            ? err.message
+            : 'Der Codierauftrag konnte nicht erstellt werden. Bitte versuche es erneut.',
+        );
+        console.error('PDF-Generierung fehlgeschlagen:', err);
       } finally {
         const remaining = MIN_BUSY_MS - (Date.now() - startedAt);
         pdfBusyTimer = setTimeout(() => {
@@ -297,6 +310,11 @@ export function wireForm(
     // same HTTP cache entry) so the click path only revalidates (304)
     // instead of downloading ~36 kB serially. Best-effort, never blocks.
     void doFetch('img/ADFC-logo-white.png').catch(() => { /* prefetch is best-effort */ });
+    // Same for the embedded PDF fonts (client/src/pdf/font.ts fetches these
+    // exact root-relative URLs at generation time; brotli-compressed by
+    // precompress.mjs, ~44–46 kB each on the wire).
+    void doFetch('/fonts/Roboto-Regular.subset.ttf').catch(() => { /* prefetch is best-effort */ });
+    void doFetch('/fonts/Roboto-Bold.subset.ttf').catch(() => { /* prefetch is best-effort */ });
   };
   page.form.addEventListener('input', warmPdfChunk);
   page.form.addEventListener('focusin', warmPdfChunk);
