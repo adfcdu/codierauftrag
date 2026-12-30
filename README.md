@@ -250,11 +250,18 @@ Offline-Prozess des örtlichen Kreisverbands.
   Cookies, kein serverseitiges Formular-Handling, kein Datei-Upload. Die
   PDF-Erzeugung läuft im Browser der Besucher*in — ein feindseliger Input kann
   schlimmstenfalls den eigenen Tab der angreifenden Person betreffen.
-- **Supply Chain**: `npm audit` = 0 Befunde (jsPDF wurde für die Injection-/ReDoS-
-  Fixes auf die aktuelle Hauptversion migriert; die genutzte API-Oberfläche
-  berührt keine der angreifbaren Pfade — kein `doc.html`, keine AcroForms, nur
-  selbst gerenderte Data-URLs als Bilder); Dependabot für npm, das
-  Docker-Basisimage und GitHub Actions — jede Änderung läuft durch die
+- **Supply Chain**: `npm audit`-Befunde werden über `overrides` in
+  `package.json` auf gepatchte Versionen gepinnt (glob, minimatch, parse5-
+  Familie). Verbleibende Befunde sitzen in der dom-Familie von cheerio
+  (css-what, domutils, htmlparser2 u. a.) und sind upstream-seitig derzeit
+  nicht kompatibel patchbar — cheerio-select@2.1.0 pinnt css-select@5 und
+  importiert eine in css-select@7 entfernte API; das Risiko ist begründet
+  akzeptiert, denn geparst wird ausschließlich HTML vom festen ADFC-Upstream
+  mit festen Selektoren (kein Nutzer-HTML). jsPDF wurde für die
+  Injection-/ReDoS-Fixes auf die aktuelle Hauptversion migriert; die genutzte
+  API-Oberfläche berührt keine der angreifbaren Pfade — kein `doc.html`, keine
+  AcroForms, nur selbst gerenderte Data-URLs als Bilder); Dependabot für npm,
+  das Docker-Basisimage und GitHub Actions — jede Änderung läuft durch die
   komplette Suite in CI.
 - **Container-Härtung**: mehrstufiger Build, Non-Root-Benutzer (feste uid/gid
   1000), `HEALTHCHECK` auf `/healthz`, Port nur auf `127.0.0.1` veröffentlicht —

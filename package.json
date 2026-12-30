@@ -7,10 +7,13 @@
   "engines": {
     "node": ">=26.12"
   },
-  "//overrides": "Temporarily force patched glob/minimatch (GHSA-3g3m-2fjr-6pw4, GHSA-g3hv-75wg-m249). Remove once @fastify/static depends on glob ^14 and the eslint packages on minimatch ^11.",
+  "//overrides": "Force patched versions: glob/minimatch (GHSA-3g3m-2fjr-6pw4, GHSA-g3hv-75wg-m249, GHSA-qxr8-q827-836c, GHSA-c6wh-w8c3-cv3g, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, GHSA-hqmv-qgp3-jx75, GHSA-p9q2-3w37-w9wr) and the parse5 family (GHSA-wp8c-jm64-5g84; parse5 8 + adapters 8 are co-developed and verified against the upstream fixture tests). NOT forceable: the dom family (css-what, domutils, htmlparser2, css-select) — cheerio-select@2.1.0 pins css-select@5 and imports _compileToken, which css-select@7 removed; patched majors break its API. Remove overrides once dependents ship patched versions themselves.",
   "overrides": {
-    "glob": "^14.0.2",
-    "minimatch": "^11.0.1"
+    "glob": "^14.0.9",
+    "minimatch": "^11.0.31",
+    "parse5": "^8.1.1",
+    "parse5-htmlparser2-tree-adapter": "^8.0.2",
+    "parse5-parser-stream": "^8.1.1"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && vite build && node scripts/check-bundle.mjs && node scripts/precompress.mjs",
