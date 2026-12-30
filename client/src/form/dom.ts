@@ -3,15 +3,15 @@
  * genPdf gate, message display.
  */
 
-import { einDisplayParts, isEinValid } from '../ein.js';
+import { einDisplayParts } from '../ein.js';
 import { CONFIG } from '../configTypes.js';
 import {
   anyCarbonBlocked,
-  anyUnprintable,
   anyValidationErrors,
   CARBON_BLOCKED_TEXT,
   extraEtikettNoteText,
   fieldAvailability,
+  isCodeGenerateable,
   priceLineText,
 } from '../values.js';
 import type { FormValues, StreetcodeState } from '../values.js';
@@ -140,10 +140,13 @@ export function updatePriceLine(page: BuiltPage, values: FormValues): void {
   if (page.priceNote) page.priceNote.textContent = extraEtikettNoteText(values);
 }
 
-/** EIN box: visible iff isEinValid; shows einDisplayParts — raw when umlauts
- *  are kept in the barcode, transliterated otherwise (== barcode content). */
+/** EIN box: visible iff a code may be produced (isCodeGenerateable — EIN
+ *  valid and no unprintable freetext); shows einDisplayParts — raw when
+ *  umlauts are kept in the barcode, transliterated otherwise (== barcode
+ *  content). Product decision: with unprintable characters or
+ *  non-transliteratable initials no code is shown at all. */
 export function updateEinBox(page: BuiltPage, values: FormValues, state: StreetcodeState): void {
-  const valid = isEinValid(values, state);
+  const valid = isCodeGenerateable(values, state);
   page.einBox.style.display = valid ? '' : 'none';
   if (!valid) return;
   const parts = einDisplayParts(values, state);
@@ -156,17 +159,16 @@ export function updateEinBox(page: BuiltPage, values: FormValues, state: Streetc
 }
 
 /** genPdf gating — computed live on every input event. A carbon frame
- *  without the Klebecodierung blocks the order entirely; so does any
- *  freetext with a codepoint the app cannot print (fontCoverage). */
+ *  without the Klebecodierung blocks the order entirely; so do unprintable
+ *  characters and non-transliteratable initials (isCodeGenerateable). */
 export function genPdfEnabled(values: FormValues, state: StreetcodeState): boolean {
   return Boolean(
-    isEinValid(values, state) &&
+    isCodeGenerateable(values, state) &&
       state.city?.plateCode &&
       state.city?.subCode &&
       state.street?.code &&
       !state.inFlight &&
       !anyValidationErrors(values, state) &&
-      !anyUnprintable(values) &&
       !anyCarbonBlocked(values),
   );
 }

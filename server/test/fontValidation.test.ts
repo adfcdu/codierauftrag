@@ -12,6 +12,7 @@ import { setConfig } from '../../client/src/configTypes.js';
 import {
   anyUnprintable,
   emptyBike,
+  isCodeGenerateable,
   maskTrailerIrrelevantFields,
   sanitizePrefill,
   unprintableMessage,
@@ -42,6 +43,13 @@ function formValues(overrides: Partial<FormValues> = {}): FormValues {
 }
 
 const state: StreetcodeState = { inFlight: false };
+
+/** Resolved streetcode state — makes isEinValid pass for clean values. */
+const resolvedState: StreetcodeState = {
+  city: { name: 'Duisburg', plateCode: 'DU', subCode: '00', ags: '05112000' },
+  street: { name: 'Musterstraße', code: '0042' },
+  inFlight: false,
+};
 
 describe('unprintableMessage', () => {
   it('returns false for printable text (Latin, umlauts, Greek, Cyrillic)', () => {
@@ -193,5 +201,35 @@ describe('sanitizePrefill (QR-Reload)', () => {
     const bike = { ...emptyBike(), marke: 'A\u0308BC' };
     const out = sanitizePrefill({ bikes: [bike] });
     expect(out.bikes?.[0]?.marke).toBe('ÄBC');
+  });
+});
+
+describe('isCodeGenerateable (kein Code und kein Auftrag bei ungültigen Buchstaben)', () => {
+  it('true for clean values with resolved codes', () => {
+    expect(isCodeGenerateable(formValues(), resolvedState)).toBe(true);
+  });
+
+  it('false when a bike field contains an unprintable char — EIN parts are fine, code still suppressed', () => {
+    const bike = { ...emptyBike(), marke: 'Rad山' };
+    expect(isCodeGenerateable(formValues({ bikes: [bike] }), resolvedState)).toBe(false);
+  });
+
+  it('false when an unprintable char sits behind a valid initial', () => {
+    expect(isCodeGenerateable(formValues({ vorname: 'A山nne' }), resolvedState)).toBe(false);
+  });
+
+  it('false for non-transliteratable initials (Greek/Cyrillic/CJK)', () => {
+    expect(isCodeGenerateable(formValues({ vorname: 'Δημήτρης' }), resolvedState)).toBe(false);
+    expect(isCodeGenerateable(formValues({ nachname: 'Жуков' }), resolvedState)).toBe(false);
+    expect(isCodeGenerateable(formValues({ vorname: '山nne' }), resolvedState)).toBe(false);
+  });
+
+  it('ignores trailer-masked fields (snapshot is masked before)', () => {
+    const trailer = maskTrailerIrrelevantFields({
+      ...emptyBike(),
+      anhaenger: true,
+      typ: '山',
+    });
+    expect(isCodeGenerateable(formValues({ bikes: [trailer] }), resolvedState)).toBe(true);
   });
 });

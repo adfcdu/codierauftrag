@@ -5,7 +5,7 @@
 
 import { CONFIG } from './configTypes.js';
 import type { AppConfig } from './configTypes.js';
-import { codeCharsConform, initialProblem } from './ein.js';
+import { codeCharsConform, initialProblem, isEinValid } from './ein.js';
 import { firstUnprintableCodePoint } from './generated/fontCoverage.js';
 
 /**
@@ -369,6 +369,19 @@ export function anyUnprintable(values: FormValues): boolean {
     for (const entry of bike.rahmenNummern) texts.push(entry.rahmenNr, entry.nrPos);
   }
   return texts.some((text) => firstUnprintableCodePoint(text) !== null);
+}
+
+/**
+ * True when a code may be shown and an order generated: the EIN itself is
+ * valid (incl. transliteratable, device-inputtable initials) AND no freetext
+ * of the snapshot contains an unprintable codepoint. Product decision
+ * 2026-12-30: with unprintable characters or non-transliteratable initials
+ * NEITHER a coding order NOR a code may be produced — the EIN box hides
+ * (dom.ts updateEinBox) and the genPdf gate stays closed. Trailer-masked
+ * fields do not count (the snapshot is already masked by readForm).
+ */
+export function isCodeGenerateable(values: FormValues, state: StreetcodeState): boolean {
+  return isEinValid(values, state) && !anyUnprintable(values);
 }
 
 /**
