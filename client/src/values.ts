@@ -3,9 +3,9 @@
  * messages, price calculation, and the streetcode state shape.
  */
 
-import { CONFIG, barcodeKeepsUmlauts } from './configTypes.js';
+import { CONFIG } from './configTypes.js';
 import type { AppConfig } from './configTypes.js';
-import { translit } from './ein.js';
+import { codeCharsConform, initialProblem } from './ein.js';
 
 /** One frame-number row: the number itself plus where it is attached. */
 export interface RahmennummerEntry {
@@ -220,14 +220,6 @@ export function filledRahmenNummern(bike: {
   );
 }
 
-/** Letter check: transliterate the first char, then "letter iff upper ≠ lower && < 256". */
-export function isLetterChar(c: string): boolean {
-  const t = translit(c, barcodeKeepsUmlauts());
-  const upper = t.toUpperCase();
-  const lower = t.toLowerCase();
-  return upper !== lower && (t.codePointAt(0) ?? 0) < 256;
-}
-
 /**
  * Validation per field — the exact German user-facing messages.
  * Returns false for "no message". `geändert von …` rows are informational.
@@ -248,14 +240,24 @@ export function validateField(
   }
 
   switch (id) {
-    case 'vorname':
+    case 'vorname': {
       if (!values.vorname) return 'Vorname muss angegeben werden';
-      if (!isLetterChar(values.vorname[0])) return 'Vorname muss mit einem Buchstaben beginnen';
+      const problem = initialProblem(values.vorname[0]);
+      if (problem === 'not-letter') return 'Vorname muss mit einem Buchstaben beginnen';
+      if (problem === 'not-device') {
+        return 'Der erste Buchstabe des Vornamens muss am Codiergerät eingegeben werden können (z. B. A–Z, Ä, Ö, Ü, ß).';
+      }
       return false;
-    case 'nachname':
+    }
+    case 'nachname': {
       if (!values.nachname) return 'Nachname muss angegeben werden';
-      if (!isLetterChar(values.nachname[0])) return 'Nachname muss mit einem Buchstaben beginnen';
+      const problem = initialProblem(values.nachname[0]);
+      if (problem === 'not-letter') return 'Nachname muss mit einem Buchstaben beginnen';
+      if (problem === 'not-device') {
+        return 'Der erste Buchstabe des Nachnamens muss am Codiergerät eingegeben werden können (z. B. A–Z, Ä, Ö, Ü, ß).';
+      }
       return false;
+    }
     case 'ort':
       if (!values.ort) return 'Ort muss angegeben werden';
       if (state.cityCandidates) {
@@ -265,6 +267,9 @@ export function validateField(
         return 'Der ADFC-Server ist derzeit nicht erreichbar, bitte später erneut versuchen.';
       }
       if (state.cityError === 'not_found') return 'Zu diesem Ort sind leider keine Codes bekannt.';
+      if (state.city && !codeCharsConform(state.city.plateCode, state.city.subCode)) {
+        return 'Die Codes für diesen Ort enthalten Zeichen, die am Codiergerät nicht eingegeben werden können. Bitte wähle einen anderen Ort.';
+      }
       if (state.city && state.city.name !== (state.originalOrt ?? values.ort)) {
         return `geändert von „${state.originalOrt ?? values.ort}“`; // no error, just info!
       }
@@ -282,6 +287,9 @@ export function validateField(
       }
       if (state.streetError === 'not_found') return 'Zu dieser Straße sind leider keine Codes bekannt.';
       if (!state.street) return 'Zu dieser Straße sind leider keine Codes bekannt.';
+      if (!codeCharsConform(state.street.code)) {
+        return 'Der Code für diese Straße enthält Zeichen, die am Codiergerät nicht eingegeben werden können. Bitte wähle eine andere Straße.';
+      }
       if (state.street.name !== (state.originalStrasse ?? values.strasse)) {
         return `geändert von „${state.originalStrasse ?? values.strasse}“`; // no error, just info!
       }

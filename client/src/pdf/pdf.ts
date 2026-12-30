@@ -11,7 +11,6 @@ import {
   barCodeTextAndLabel,
   einBoxNoteText,
   einDisplayParts,
-  einDisplayText,
 } from '../ein.js';
 import {
   carbonWarningText,
@@ -94,17 +93,14 @@ const BARCODE_LABEL_SIZE = 8;
 const EIN_LABEL_TOP = 58;
 /** QR mode (BARCODE_TYP=QR): the square EIN-QR grows UPWARD from the label —
  *  bottom at EIN_LABEL_TOP − 1.5 (same gap as the 1D bar band), top at y=33
- *  (the logo block ends ≈ y=31). When the umlaut warning fires it occupies
- *  y 33..39.2, so the QR top drops to EIN_CODE_TOP in that case (see
- *  umlautWarning in page()). */
+ *  (the logo block ends ≈ y=31). */
 const EIN_QR_TOP = 33;
 const EIN_QR_BOTTOM = EIN_LABEL_TOP - 1.5; // 56.5
 /**
  * Logo block scale: image (58.588×22 at 140,12) + logo text cell (35×8 at 163,25)
  * are scaled as ONE unit around the block origin, so the text stays attached to
- * the logo (lower right of the image). The umlaut warning sits right above the
- * 1D barcode (y 35–41) and only on the „Ausfertigung ADFC“ page, so the logo
- * block can use y 10–31.
+ * the logo (lower right of the image). The block uses y 10–31; below it sit the
+ * EIN code (1D bars or QR) and its label.
  */
 const LOGO_SCALE = 0.95;
 /** Copy label of the customer sheet — the only page without the ADFC check boxes. */
@@ -224,8 +220,7 @@ export async function buildPdf(
   await loadAppFonts(doc, overrides.fontData);
 
   const parts = einDisplayParts(values, state, now);
-  const displayedEin = einDisplayText(values, state, now);
-  const [barcodeContent, barcodeLabel] = barCodeTextAndLabel(values, state, now);
+  const [barcodeContent] = barCodeTextAndLabel(values, state, now);
   // Die EIN ist die persönliche Nummer der Eigentümer*in (keine
   // Rad-Komponente) — alle Seitenpaare tragen dieselbe EIN und denselben
   // Barcode; die Rahmennummer unterscheidet die einzelnen Räder.
@@ -561,37 +556,10 @@ export async function buildPdf(
       });
     }
 
-    // Nur auf der ADFC-Ausfertigung (bei PDF_NUR_EINE_SEITE ist die eine Seite
-    // copyText='' und ebenfalls die ADFC-Seite — Konvention wie bei den ADFC-
-    // Checkboxen: alles außer der Kunden-Ausfertigung): Warnung knapp über dem
-    // EIN-Code, klein und umgebrochen in der rechten Spalte (y 33..39.2).
-    // Feuert nur noch bei Abweichung Anzeige ≠ Barcode-Inhalt — nach der
-    // Display-Transliteration (einDisplayParts) ist das nur noch bei
-    // behaltenen Umlauten mit Zeichen außerhalb Latin-1 möglich (z. B.
-    // Initialen wie „Ā" mit Transliterations-Eintrag); bei deaktivierten
-    // Umlauten ist Anzeige == Barcode-Inhalt und stattdessen steht der
-    // Hinweis unter dem EIN-Kasten (siehe unten). Die Bedingung steuert
-    // außerdem die QR-Oberkante unten (Warnung belegt den Platz über y=41).
-    const umlautWarning = copyText !== CUSTOMER_COPY_LABEL && displayedEin !== barcodeLabel;
-    if (umlautWarning) {
-      // gleiche Warn-Rot wie die Seite (#b3261e) — satter als RGB-Rot
-      doc.setTextColor(179, 38, 30);
-      justifiedText(
-        BARCODE_X,
-        33,
-        'Umlaute/Akzente nicht im Barcode enthalten - Code manuell am Codiergerät eingeben!',
-        7,
-        BARCODE_W,
-      );
-      doc.setTextColor(0, 0, 0);
-    }
-
     // EIN value row at y=34 (values above, labels below — do not swap); 3 mm unter
-    // dem Kopie-Label (endet y=31) — nach oben gerückt (war y=37), damit unter der
-    // Labelzeile Platz für beide Hinweise bleibt (Umlaut-Hinweis + QR-Hinweis mit
-    // Pfeil). Die alte Warnzeile, die hier früher stand, ist in die rechte Spalte
-    // über den Barcode gewandert. Zellen zeigen einDisplayParts: roh bei behaltenen
-    // Umlauten, sonst transliteriert wie der Barcode-Inhalt.
+    // dem Kopie-Label (endet y=31). Zellen zeigen einDisplayParts — die anwenden
+    // dieselbe Modusregel wie der Barcode-Inhalt (applyBarcodeMode), Anzeige und
+    // Code sind daher in jedem Modus identisch.
     cell(10, 34, 13, 7, parts.kz, { align: 'C', border: true, fontSize: 12 });
     cell(23, 34, 12, 7, parts.subCode, { align: 'C', border: true, fontSize: 12 });
     cell(35, 34, 16, 7, parts.str, { align: 'C', border: true, fontSize: 12 });
@@ -616,10 +584,9 @@ export async function buildPdf(
     }
 
     // Kurzer Hinweis UNTER dem EIN-Kasten, wenn Umlaute nicht im Barcode
-    // verwendet werden — nur auf der ADFC-Ausfertigung (gleiche Kopien-Bedingung
-    // wie die Warnung oben): die angezeigte EIN ist dann wie der Barcode-Inhalt
-    // transliteriert, die manuelle Eingabe-Warnung entfällt in diesem Modus
-    // komplett. Platz: Labelzeile endet y=46, Hinweis bei y=48 (2 mm Luft),
+    // verwendet werden (Modus B) — nur auf der ADFC-Ausfertigung: die
+    // angezeigte EIN ist dann wie der Barcode-Inhalt transliteriert.
+    // Platz: Labelzeile endet y=46, Hinweis bei y=48 (2 mm Luft),
     // QR-Hinweis beginnt y=53 — dazwischen passen die 6-pt-Zeile (2,65 mm) und
     // ~2,4 mm Abstand (Glyphen-Abstand ~3,2 mm).
     const einNote = einBoxNoteText();
@@ -697,8 +664,7 @@ export async function buildPdf(
     // scanner quiet zone, the bwip-js PNG has none of its own.
     // BARCODE_TYP=QR replaces the 1D bars with a QR of the same EIN string:
     // square, centered in the cell, growing upward from the label into the
-    // free space below the logo (top drops to EIN_CODE_TOP when the umlaut
-    // warning occupies y 33..39.2).
+    // free space below the logo (top at EIN_QR_TOP = y 33).
     // bwip-js renders the bars only; the label is drawn by jsPDF in the embedded
     // Roboto (8 pt) — bwip-js cannot use it: its text engine knows the built-in
     // OCR fonts or a TTF registered via loadFont, while this label goes through
@@ -707,7 +673,7 @@ export async function buildPdf(
     const einCodeDataUrl = renderEinCode(config, barcodeContent, overrides.barcodeDeps);
     if (einCodeDataUrl) {
       if (qrMode) {
-        const qrTop = umlautWarning ? EIN_CODE_TOP : EIN_QR_TOP;
+        const qrTop = EIN_QR_TOP;
         const qrSize = EIN_QR_BOTTOM - qrTop;
         doc.addImage(
           einCodeDataUrl,

@@ -11,16 +11,19 @@ import { setConfig } from '../../client/src/configTypes.js';
 import type { AppConfig } from '../../client/src/configTypes.js';
 import {
   barCodeTextAndLabel,
+  codeCharsConform,
   einBoxNoteText,
   einDisplayParts,
   einDisplayText,
   einParts,
   einText,
+  initialProblem,
   initialsPassLetterCheck,
+  isEinValid,
   translit,
 } from '../../client/src/ein.js';
 import { TRANSLIT } from '../../client/src/translit.map.js';
-import { emptyBike } from '../../client/src/values.js';
+import { emptyBike, validateField } from '../../client/src/values.js';
 import type { FormValues, StreetcodeState } from '../../client/src/values.js';
 import { parseConfig } from '../src/config/parseConfig.js';
 import { buildPublicConfig } from '../src/routes/config.js';
@@ -63,9 +66,9 @@ describe('translit — length-preserving accent map', () => {
     }
   });
 
-  it('folds ß→s, Ä→A, Ü→U and keeps Latin-1 when keepCharsBelow256', () => {
-    expect(translit('ßÄö', false)).toBe('sAo');
-    expect(translit('ßÄö', true)).toBe('ßÄö');
+  it('folds ß→s, Ä→A, Ü→U length-preserving', () => {
+    expect(translit('ßÄö')).toBe('sAo');
+    expect(translit('Łukasz')).toBe('Lukasz');
   });
 });
 
@@ -205,5 +208,99 @@ describe('einDisplayParts/einDisplayText — Anzeige folgt dem Umlaut-Schalter',
     useConfig({ BARCODE_TYP: 'QR', UMLAUTE_IM_BARCODE: 'false' });
     expect(einDisplayText(val, state, NOW)).toBe(barCodeTextAndLabel(val, state, NOW)[0]);
     expect(einBoxNoteText()).not.toBeNull();
+  });
+});
+
+describe('Barcode-Modusregel (Phase 3) — Tastatur-Whitelist statt Latin-1-Kept', () => {
+  const v = (vorname: string, nachname = 'Müller') => values({ vorname, nachname });
+
+  it('Modus A: Nicht-Tastatur-Latin-1-Initialen werden transliteriert (É→E), Anzeige == Code', () => {
+    useConfig(); // Modus A: Code128 + UMLAUTE_IM_BARCODE=true (Default)
+    // Vorher blieb É roh im Barcode (gesamtes Latin-1 blieb roh) — das Gerät
+    // kann É nicht eingeben. Jetzt: É→E in Code UND Anzeige.
+    const val = v('Émile');
+    const [content] = barCodeTextAndLabel(val, state, NOW);
+    expect(content).toBe('DU0002135091EM26');
+    expect(einDisplayText(val, state, NOW)).toBe(content);
+    expect([...content].length).toBe(16);
+  });
+
+  it('Modus A: Ł/Š/Ā-Initialen transliteriert in Code UND Anzeige (der heutige Warnfall entfällt)', () => {
+    useConfig();
+    for (const [name, ini] of [
+      ['Łukasz', 'L'],
+      ['Šimon', 'S'],
+      ['Āboliņš', 'A'],
+    ] as const) {
+      const val = v(name);
+      const [content] = barCodeTextAndLabel(val, state, NOW);
+      expect(content.startsWith('DU0002135091' + ini), name).toBe(true);
+      expect(einDisplayText(val, state, NOW), name).toBe(content);
+      expect([...content].length, name).toBe(16);
+    }
+  });
+
+  it('Modus A: Umlaute und ß bleiben roh (Whitelist)', () => {
+    useConfig();
+    const val = v('Änne', 'Öztürk');
+    const [content] = barCodeTextAndLabel(val, state, NOW);
+    expect(content).toBe('DU0002135091ÄÖ26');
+    expect(einDisplayText(val, state, NOW)).toBe(content);
+  });
+
+  it('Modus B: auch Umlaute transliteriert, Anzeige == Code', () => {
+    useConfig({ UMLAUTE_IM_BARCODE: 'false' });
+    const val = v('Änne', 'Öztürk');
+    const [content] = barCodeTextAndLabel(val, state, NOW);
+    expect(content).toBe('DU0002135091AO26');
+    expect(einDisplayText(val, state, NOW)).toBe(content);
+  });
+
+  it('griechische/kyrillische Initialen werden blockiert (not-device)', () => {
+    useConfig();
+    for (const name of ['Δημήτρης', 'Жуков']) {
+      const val = v(name);
+      expect(initialProblem(name[0]), name).toBe('not-device');
+      expect(initialsPassLetterCheck(val), name).toBe(false);
+      expect(isEinValid(val, state), name).toBe(false);
+    }
+    expect(initialProblem('7')).toBe('not-letter');
+    expect(initialProblem('É')).toBeNull(); // transliterierbar → erlaubt
+  });
+
+  it('leere Mappings (£→"") blockieren als Code-Zeichen (Längenerhalt)', () => {
+    useConfig();
+    expect(codeCharsConform('0£1')).toBe(false); // TRANSLIT['£'] = '' würde die EIN-Länge brechen
+    expect(initialProblem('£')).toBe('not-letter'); // £ ist kein Buchstabe
+  });
+
+  it('Upstream-Codes mit nicht abbildbaren Zeichen härten isEinValid (streng)', () => {
+    useConfig();
+    const badState: StreetcodeState = {
+      ...state,
+      street: { name: 'Bergische Straße', code: '021Δ5' },
+    };
+    const val = v('Jörg', 'Gross');
+    expect(codeCharsConform('021Δ5')).toBe(false);
+    expect(isEinValid(val, badState)).toBe(false);
+    expect(isEinValid(val, state)).toBe(true); // Kontrollfall: normale Codes ok
+  });
+
+  it('validateField meldet not-device differenziert und Code-Probleme am Feld', () => {
+    useConfig();
+    expect(validateField('vorname', v('Δημήτρης'), state)).toMatch(
+      /am Codiergerät eingegeben werden können/,
+    );
+    expect(validateField('vorname', v('7abc'), state)).toBe(
+      'Vorname muss mit einem Buchstaben beginnen',
+    );
+    const badState: StreetcodeState = { ...state, street: { name: 'x', code: '021Δ5' } };
+    const withStreet = values({
+      vorname: 'Jörg',
+      nachname: 'Gross',
+      ort: 'Düsselburg',
+      strasse: 'Bergische Straße',
+    });
+    expect(validateField('strasse', withStreet, badState)).toMatch(/Code für diese Straße/);
   });
 });
