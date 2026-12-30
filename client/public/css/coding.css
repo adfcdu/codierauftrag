@@ -1,44 +1,41 @@
 /* Selbst gehostete Roboto (SIL OFL 1.1 — Lizenz in /fonts/Roboto-OFL.txt,
-   Copyright 2011 The Roboto Project Authors):
-   alle im Design genutzten Gewichte. font-display: swap rendert sofort
-   mit dem Fallback und tauscht, sobald die Datei da ist. Root-relative
-   Pfade, damit der Pfad unabhängig vom Mounting stimmt.
+   Copyright 2011 The Roboto Project Authors) als variable Font
+   (wght 100–900, wdth auf 100 gepinnt): EIN File deckt alle im Design
+   genutzten Gewichte ab (300/400/600/700/900 — 600 war bei den statischen
+   Schnitten ein Rundungsfall auf 700 und ist jetzt echtes 600).
+   font-display: swap rendert sofort mit dem Fallback und tauscht, sobald
+   die Datei da ist. Root-relative Pfade, damit der Pfad unabhängig vom
+   Mounting stimmt.
 
-   Die .woff2-Dateien sind Subsets (pyftsubset, Range unten) — ~35 kB statt
-   ~160 kB TTF pro Gewicht. Abgedeckt: komplett Latein (Basic, Latin-1,
-   Extended-A/B, IPA, Extended Additional inkl. Vietnamese), Satzzeichen,
-   Währungen und die in der App genutzten Symbole. Griechisch/Kyrillisch/
-   CJK-Eingaben fallen pro Glyphe auf den Systemfont zurück (wie schon heute
-   bei Zeichen, die Roboto nie enthielt). Subset-Range:
-   U+0020-007E,U+00A0-02FF,U+1E00-1EFF,U+2000-206F,U+20A0-20CF,U+2122,
-   U+2212,U+2248,U+2260,U+2265 */
+   Zwei Subsets (pyftsubset via scripts/build-fonts.py) mit unicode-range,
+   damit der Browser nur lädt, was gebraucht wird:
+   - latin (immer): komplett Latein (Basic, Latin-1, Extended-A/B, IPA,
+     Extended Additional inkl. Vietnamese), Satzzeichen, Währungen und die
+     in der App genutzten Symbole.
+   - greek-cyrillic (on demand): Griechisch und Kyrillisch — lädt nur,
+     wenn ein Zeichen aus diesen Blöcken tatsächlich eingegeben wird.
+   Zeichen außerhalb beider Ranges (z. B. CJK, Emoji, polytonisches
+   Griechisch) fallen pro Glyphe auf den Systemfont zurück; die
+   Formular-Validierung blockiert nicht druckbare Zeichen ohnehin
+   (client/src/generated/fontCoverage.ts ist die einzige Wahrheit).
+   Subset-Ranges: latin U+0020-007E,U+00A0-02FF,U+1E00-1EFF,U+2000-206F,
+   U+20A0-20CF,U+2122,U+2212,U+2248,U+2260,U+2264-2265;
+   greek-cyrillic U+0370-03FF,U+0400-052F */
 @font-face {
     font-family: "Roboto";
-    src: url("/fonts/Roboto-Light.woff2") format("woff2");
-    font-weight: 300;
+    src: url("/fonts/Roboto-var-latin.woff2") format("woff2");
+    font-weight: 100 900;
     font-style: normal;
     font-display: swap;
+    unicode-range: U+0020-007E, U+00A0-02FF, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2122, U+2212, U+2248, U+2260, U+2264-2265;
 }
 @font-face {
     font-family: "Roboto";
-    src: url("/fonts/Roboto-Regular.woff2") format("woff2");
-    font-weight: 400;
+    src: url("/fonts/Roboto-var-greek-cyrillic.woff2") format("woff2");
+    font-weight: 100 900;
     font-style: normal;
     font-display: swap;
-}
-@font-face {
-    font-family: "Roboto";
-    src: url("/fonts/Roboto-Bold.woff2") format("woff2");
-    font-weight: 700;
-    font-style: normal;
-    font-display: swap;
-}
-@font-face {
-    font-family: "Roboto";
-    src: url("/fonts/Roboto-Black.woff2") format("woff2");
-    font-weight: 900;
-    font-style: normal;
-    font-display: swap;
+    unicode-range: U+0370-03FF, U+0400-052F;
 }
 
 /* Matrix Sans Print SC (SIL OFL 1.1 — Lizenz in /fonts/MatrixSansPrint-OFL.txt,

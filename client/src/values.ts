@@ -6,6 +6,27 @@
 import { CONFIG } from './configTypes.js';
 import type { AppConfig } from './configTypes.js';
 import { codeCharsConform, initialProblem } from './ein.js';
+import { firstUnprintableCodePoint } from './generated/fontCoverage.js';
+
+/**
+ * NFC-Normalisierung aller Freitext-Eingaben an genau einer Stelle (beim
+ * Lesen): Formular-Snapshot, QR-Reload, EIN und PDF verarbeiten so
+ * dieselben Codepoints — z. B. wird „A“ + U+0308 zu „Ä“ (U+00C4).
+ */
+function nfc(text: string): string {
+  return text.normalize('NFC');
+}
+
+/**
+ * German validation message when `text` contains a codepoint the app cannot
+ * print (generated/fontCoverage.ts is the single source of truth) — false
+ * otherwise. `label` is the German field label as shown in the form.
+ */
+export function unprintableMessage(label: string, text: string): string | false {
+  const cp = firstUnprintableCodePoint(text);
+  if (cp === null) return false;
+  return `Das Feld „${label}“ enthält ein nicht druckbares Zeichen: „${String.fromCodePoint(cp)}“`;
+}
 
 /** One frame-number row: the number itself plus where it is attached. */
 export interface RahmennummerEntry {
@@ -127,8 +148,8 @@ export function emptyState(): StreetcodeState {
  */
 export function readRahmenNummern(scope: ParentNode): RahmennummerEntry[] {
   return Array.from(scope.querySelectorAll<HTMLElement>('.rahmennummer-row')).map((row) => ({
-    rahmenNr: row.querySelector<HTMLInputElement>('[data-field="rahmenNr"]')?.value ?? '',
-    nrPos: row.querySelector<HTMLInputElement>('[data-field="nrPos"]')?.value ?? '',
+    rahmenNr: nfc(row.querySelector<HTMLInputElement>('[data-field="rahmenNr"]')?.value ?? ''),
+    nrPos: nfc(row.querySelector<HTMLInputElement>('[data-field="nrPos"]')?.value ?? ''),
   }));
 }
 
@@ -137,8 +158,9 @@ export function readRahmenNummern(scope: ParentNode): RahmennummerEntry[] {
 function readBikeSection(section: HTMLElement): BikeEntry {
   const bike = emptyBike();
   for (const field of BIKE_TEXT_FIELDS) {
-    bike[field] =
-      section.querySelector<HTMLInputElement>(`[data-field="${field}"]`)?.value ?? '';
+    bike[field] = nfc(
+      section.querySelector<HTMLInputElement>(`[data-field="${field}"]`)?.value ?? '',
+    );
   }
   for (const field of BIKE_CHECKBOXES) {
     bike[field] =
@@ -151,7 +173,7 @@ function readBikeSection(section: HTMLElement): BikeEntry {
 export function readForm(doc: Document): FormValues {
   const values = {} as FormValues;
   for (const id of OWNER_TEXT_FIELD_IDS) {
-    values[id] = (doc.getElementById(id) as HTMLInputElement | null)?.value ?? '';
+    values[id] = nfc((doc.getElementById(id) as HTMLInputElement | null)?.value ?? '');
   }
   values.mitglied = (doc.getElementById('mitglied') as HTMLInputElement | null)?.checked ?? false;
   const sections = Array.from(doc.querySelectorAll<HTMLElement>('.bike-section'));
@@ -247,7 +269,7 @@ export function validateField(
       if (problem === 'not-device') {
         return 'Der erste Buchstabe des Vornamens muss am Codiergerät eingegeben werden können (z. B. A–Z, Ä, Ö, Ü, ß).';
       }
-      return false;
+      return unprintableMessage('Vorname', values.vorname);
     }
     case 'nachname': {
       if (!values.nachname) return 'Nachname muss angegeben werden';
@@ -256,10 +278,14 @@ export function validateField(
       if (problem === 'not-device') {
         return 'Der erste Buchstabe des Nachnamens muss am Codiergerät eingegeben werden können (z. B. A–Z, Ä, Ö, Ü, ß).';
       }
-      return false;
+      return unprintableMessage('Nachname', values.nachname);
     }
     case 'ort':
       if (!values.ort) return 'Ort muss angegeben werden';
+      {
+        const msg = unprintableMessage('Ort', values.ort);
+        if (msg) return msg;
+      }
       if (state.cityCandidates) {
         return 'Eingabe war nicht eindeutig, bitte den Ort aus der Liste auswählen oder neuen Wert eingeben';
       }
@@ -276,6 +302,10 @@ export function validateField(
       return false;
     case 'strasse':
       if (!values.strasse) return 'Straße muss angegeben werden';
+      {
+        const msg = unprintableMessage('Straße', values.strasse);
+        if (msg) return msg;
+      }
       if (state.streetError === 'http') {
         // Quirk: on 502 the street field shows the no-codes text while ort
         // shows the unreachable text.
@@ -300,7 +330,7 @@ export function validateField(
       }
       if (values.hausnr === '0') return 'Hausnummer darf nicht 0 sein';
       if (!/^\d/.test(values.hausnr)) return 'Hausnummer muss mit einer Ziffer beginnen';
-      return false;
+      return unprintableMessage('Hausnummer', values.hausnr);
   }
 }
 
@@ -322,6 +352,55 @@ export function anyValidationErrors(values: FormValues, state: StreetcodeState):
     if (msg !== false && !isInfoMessage(msg)) return true;
   }
   return false;
+}
+
+/**
+ * True iff any freetext of the snapshot — owner fields, bike fields, frame
+ * numbers — contains a codepoint the app cannot print. The genPdf gate uses
+ * this so an unprintable order never reaches the PDF; the per-field messages
+ * come from validateField (owner) and the resolve.ts bike-field loop. The
+ * snapshot is already trailer-masked by readForm, so hidden trailer fields
+ * do not count.
+ */
+export function anyUnprintable(values: FormValues): boolean {
+  const texts = [values.vorname, values.nachname, values.ort, values.strasse, values.hausnr];
+  for (const bike of values.bikes) {
+    for (const field of BIKE_TEXT_FIELDS) texts.push(bike[field]);
+    for (const entry of bike.rahmenNummern) texts.push(entry.rahmenNr, entry.nrPos);
+  }
+  return texts.some((text) => firstUnprintableCodePoint(text) !== null);
+}
+
+/**
+ * QR-Reload-Prefill bereinigen (Nutzer-Entscheid 2026-12-30): NFC-
+ * normalisieren und Werte mit nicht druckbaren Zeichen still verwerfen —
+ * betroffene Felder bleiben leer, ohne Hinweis auf den Grund (die neue
+ * Coverage-Validierung würde sie ohnehin ablehnen; alte QR-Links dürfen
+ * nichts Undruckbares ins Formular bringen). Boolesche Toggle-Werte
+ * bleiben unverändert, verworfene Textfelder werden zu ''.
+ */
+export function sanitizePrefill(values: Partial<FormValues>): Partial<FormValues> {
+  const clean = (text: string): string => {
+    const normalized = text.normalize('NFC');
+    return firstUnprintableCodePoint(normalized) === null ? normalized : '';
+  };
+  const out: Partial<FormValues> = { ...values };
+  for (const id of OWNER_TEXT_FIELD_IDS) {
+    const value = values[id];
+    if (typeof value === 'string') out[id] = clean(value);
+  }
+  if (values.bikes) {
+    out.bikes = values.bikes.map((bike) => {
+      const sanitized = { ...bike };
+      for (const field of BIKE_TEXT_FIELDS) sanitized[field] = clean(bike[field]);
+      sanitized.rahmenNummern = bike.rahmenNummern.map((entry) => ({
+        rahmenNr: clean(entry.rahmenNr),
+        nrPos: clean(entry.nrPos),
+      }));
+      return sanitized;
+    });
+  }
+  return out;
 }
 
 // ── Price (computed live on every relevant change) ──

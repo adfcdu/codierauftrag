@@ -7,6 +7,7 @@ import { einDisplayParts, isEinValid } from '../ein.js';
 import { CONFIG } from '../configTypes.js';
 import {
   anyCarbonBlocked,
+  anyUnprintable,
   anyValidationErrors,
   CARBON_BLOCKED_TEXT,
   extraEtikettNoteText,
@@ -155,7 +156,8 @@ export function updateEinBox(page: BuiltPage, values: FormValues, state: Streetc
 }
 
 /** genPdf gating — computed live on every input event. A carbon frame
- *  without the Klebecodierung blocks the order entirely. */
+ *  without the Klebecodierung blocks the order entirely; so does any
+ *  freetext with a codepoint the app cannot print (fontCoverage). */
 export function genPdfEnabled(values: FormValues, state: StreetcodeState): boolean {
   return Boolean(
     isEinValid(values, state) &&
@@ -164,6 +166,7 @@ export function genPdfEnabled(values: FormValues, state: StreetcodeState): boole
       state.street?.code &&
       !state.inFlight &&
       !anyValidationErrors(values, state) &&
+      !anyUnprintable(values) &&
       !anyCarbonBlocked(values),
   );
 }

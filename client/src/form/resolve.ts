@@ -5,6 +5,8 @@
 
 import {
   readForm,
+  sanitizePrefill,
+  unprintableMessage,
   validateField,
 } from '../values.js';
 import type { FormValues, StreetcodeState } from '../values.js';
@@ -100,6 +102,21 @@ export function wireForm(
       } else if (touched.has(id) || errored.has(id)) {
         showMessage(doc, id, msg);
         if (!msg.startsWith('geändert von ')) errored.add(id);
+      }
+    }
+    // Nicht druckbare Zeichen in den dynamischen Fahrrad-/Anhänger- und
+    // Rahmennummer-Feldern: Meldung direkt am Feld (Label aus dem DOM).
+    // Anhänger-maskierte (ausgeblendete) Felder zählen nicht — readForm
+    // maskiert sie aus dem Snapshot, das Gate über anyUnprintable ebenso.
+    for (const section of Array.from(doc.querySelectorAll<HTMLElement>('.bike-section'))) {
+      for (const input of Array.from(
+        section.querySelectorAll<HTMLInputElement>('input[data-field]'),
+      )) {
+        if (input.type !== 'text') continue;
+        const label =
+          input.closest('.input-text')?.querySelector('label')?.textContent ?? 'Eingabe';
+        const hidden = input.closest('.field-hidden') !== null;
+        showMessage(doc, input.id, hidden ? false : unprintableMessage(label, input.value));
       }
     }
     updatePriceLine(page, values);
@@ -551,7 +568,10 @@ export function wireForm(
       touched.add(id);
       refreshDisplay();
     },
-    applyPrefill(values: Partial<FormValues>) {
+    applyPrefill(rawValues: Partial<FormValues>) {
+      // QR-Reload: NFC + stilles Verwerfen nicht druckbarer Werte
+      // (values.ts → sanitizePrefill, Nutzer-Entscheid 2026-12-30).
+      const values = sanitizePrefill(rawValues);
       for (const id of ['vorname', 'nachname', 'ort', 'strasse', 'hausnr'] as const) {
         const value = values[id];
         if (typeof value !== 'string') continue;
