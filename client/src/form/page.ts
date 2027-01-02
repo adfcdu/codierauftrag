@@ -208,7 +208,10 @@ export interface BuiltPage {
   price: HTMLSpanElement | null;
   priceNote: HTMLSpanElement | null;
   einBox: HTMLDivElement;
-  einCells: Record<'kz' | 'ags' | 'str' | 'hs' | 'ini' | 'jahr', HTMLTableCellElement>;
+  einCode: HTMLElement;
+  /** Unsichtbare Textebene über den EIN-SVG-Punkten (markier-/kopierbar,
+   *  Nachtrag 5m) — Inhalt identisch zum SVG-aria-label. */
+  einCodeText: HTMLElement;
   datalistOrt: HTMLDataListElement;
   datalistStrasse: HTMLDataListElement;
   bikes: BikeSections;
@@ -617,26 +620,19 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   const einStrip = el(doc, 'div', 'ein-strip');
   // URL-Zeile wie auf dem echten Aufkleber, unten rechts
   const einUrl = el(doc, 'span', 'ein-url', 'www.adfc.de/code');
-  const table = el(doc, 'table', 'ein-data');
-  const headRow = el(doc, 'tr');
-  const dataRow = el(doc, 'tr');
-  const einCells = {} as BuiltPage['einCells'];
-  const columns: Array<['kz' | 'ags' | 'str' | 'hs' | 'ini' | 'jahr', string]> = [
-    ['kz', 'Kennz'],
-    ['ags', 'AGS'],
-    ['str', 'Straße'],
-    ['hs', 'HS'],
-    ['ini', 'INI'],
-  ];
-  if (config.inklusiveJahr) columns.push(['jahr', 'Jahr']);
-  for (const [key, title] of columns) {
-    headRow.append(el(doc, 'th', undefined, title));
-    const td = el(doc, 'td');
-    einCells[key] = td as HTMLTableCellElement;
-    dataRow.append(td);
-  }
-  table.append(headRow, dataRow);
-  einStrip.append(table);
+  // EIN-Code als SVG-Pfade (einSvg.ts) statt Font-Text in einer Tabelle:
+  // umgeht den Font-Rasterizer (Hinting-Artefakte je nach Browser/Zoom),
+  // skaliert verlustfrei mit der Streifenbreite. updateEinBox (dom.ts)
+  // ersetzt den Inhalt bei jeder Eingabe.
+  const einCode = el(doc, 'div', 'ein-code');
+  // Unsichtbare Textebene über den SVG-Punkten: macht den Code mit der Maus
+  // markier- und kopierbar (color: transparent, s. coding.css). aria-hidden,
+  // damit Screenreader den Code nicht doppelt lesen (SVG trägt aria-label).
+  // Font-Größe passt fitEinCodeText (dom.ts) an das SVG-Maß an.
+  const einCodeText = el(doc, 'span', 'ein-code-text');
+  einCodeText.setAttribute('aria-hidden', 'true');
+  einCode.append(einCodeText);
+  einStrip.append(einCode);
   einBody.append(einStrip);
   einBox.append(einLogo, einBody, einUrl);
   einBox.style.display = 'none';
@@ -1030,5 +1026,5 @@ export function buildPage(doc: Document, config: AppConfig, mount: HTMLElement):
   }
   footer.append(versionLine);
 
-  return { form, genPdf, price, priceNote, einBox, einCells, datalistOrt, datalistStrasse, bikes };
+  return { form, genPdf, price, priceNote, einBox, einCode, einCodeText, datalistOrt, datalistStrasse, bikes };
 }

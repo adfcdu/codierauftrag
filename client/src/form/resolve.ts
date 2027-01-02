@@ -14,6 +14,7 @@ import { CONFIG } from '../configTypes.js';
 import { updateErrorMailLink } from '../errorMail.js';
 import {
   buildDatalist,
+  fitEinCodeText,
   genPdfEnabled,
   setBusy,
   showGenPdfError,
@@ -210,6 +211,10 @@ export function wireForm(
   }
   const mitglied = doc.getElementById('mitglied') as HTMLInputElement | null;
   mitglied?.addEventListener('change', () => refreshDisplay());
+
+  // Unsichtbare EIN-Textebene (Nachtrag 5m): bei Fenstergrößenänderung neu
+  // an das SVG-Maß anpassen (Font-Größe hängt von der gerenderten Breite ab).
+  doc.defaultView?.addEventListener('resize', () => fitEinCodeText(page));
 
   // Dynamische Fahrrad/Anhänger-Abschnitte und Rahmennummer-Zeilen
   // (page.ts → BuiltPage.bikes): Die Abschnitte und Zeilen existieren zur

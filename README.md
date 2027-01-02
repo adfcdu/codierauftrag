@@ -81,6 +81,28 @@ Die EIN ist bewusst so aufgebaut, dass sie jede Person am Rad ablesen kann — e
 gibt **keine zentrale Registrierung**, die Codes Eigentümer*innen zuordnet. Weder
 diese Anwendung noch die ADFC-Code-Server speichern EINs.
 
+Die EIN-Vorschau im Formular (silberner Gravur-Streifen im Orangen Sticker)
+rendert die Punktmatrix-Schrift **nicht als Webfont**, sondern als SVG-Pfade:
+`client/src/form/einSvg.ts` setzt die Glyphen-Outlines aus
+`client/src/generated/einGlyphs.ts` (generiert via
+`scripts/build-ein-glyphs.py` aus der Matrix-Sans-Print in
+`scripts/font-src/`). Hintergrund: Browser-Rasterizer hinteten die feinen
+Punktzwischenräume je nach Engine/Zoom unterschiedlich (weißer Strich in
+Firefox, ungleichmäßige Punktreihen in Chromium) — Pfade umgehen das
+vollständig. Die viewBox ist vertikal ein festes Band aus den Font-Metriken
+(`EIN_BAND_TOP`/`EIN_BAND_BOTTOM`), damit die Grundzeichen zentriert stehen
+und Umlaut-Punkte oben in das Band ragen. Das Layout des ganzen Stickers
+(`.ein-box` in `coding.css`) ist an einem Foto des orangefarbenen
+Original-Aufklebers („Überkleben“-Etikett) vermessen — per Derotation und
+**planaren Subpixel-Kantenfits** (Details in `font-unifizierung-notizen.md`,
+Nachtrag 5; die ältere perspektivische Zylinder-Entrollung eines
+Silber-Fotos, Nachtrag 4, ergab ein abweichendes Layout und ist überholt):
+festes Seitenverhältnis (`--ein-aspect`, ≈ 3,1 — auf Nutzer-Wunsch flacher
+als das Foto-Maß ≈ 2,6, mit verkleinertem Logo; Details Nachtrag 5c/5e),
+alle Elemente (Logo, Claim, Silberfeld, URL) absolut in Prozent
+positioniert — die Proportionen skalieren so als Objekt mit der Box-Breite,
+der Code füllt wie im Original fast die ganze Feldbreite.
+
 Ein Klick auf **„Codierauftrag herunterladen“** erzeugt den Auftrag: ein
 A4-Dokument in zwei Ausfertigungen („Ausfertigung ADFC“ / „Ausfertigung
 Kundin/Kunde“, konfigurierbar als einzelnes Blatt) mit dem vollständigen

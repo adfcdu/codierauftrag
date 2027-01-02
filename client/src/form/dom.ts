@@ -3,7 +3,7 @@
  * genPdf gate, message display.
  */
 
-import { einDisplayParts } from '../ein.js';
+import { einDisplayText } from '../ein.js';
 import { CONFIG } from '../configTypes.js';
 import {
   anyCarbonBlocked,
@@ -15,7 +15,9 @@ import {
   priceLineText,
 } from '../values.js';
 import type { FormValues, StreetcodeState } from '../values.js';
+import { EIN_UPM } from '../generated/einGlyphs.js';
 import { setComboEnabled, syncComboArrows } from './combobox.js';
+import { renderEinSvg } from './einSvg.js';
 import type { BuiltPage } from './page.js';
 
 export function buildDatalist(
@@ -141,21 +143,34 @@ export function updatePriceLine(page: BuiltPage, values: FormValues): void {
 }
 
 /** EIN box: visible iff a code may be produced (isCodeGenerateable — EIN
- *  valid and no unprintable freetext); shows einDisplayParts — raw when
- *  umlauts are kept in the barcode, transliterated otherwise (== barcode
- *  content). Product decision: with unprintable characters or
- *  non-transliteratable initials no code is shown at all. */
+ *  valid and no unprintable freetext); shows einDisplayText as SVG paths
+ *  (einSvg.ts) — raw when umlauts are kept in the barcode, transliterated
+ *  otherwise (== barcode content). Product decision: with unprintable
+ *  characters or non-transliteratable initials no code is shown at all. */
 export function updateEinBox(page: BuiltPage, values: FormValues, state: StreetcodeState): void {
   const valid = isCodeGenerateable(values, state);
   page.einBox.style.display = valid ? '' : 'none';
   if (!valid) return;
-  const parts = einDisplayParts(values, state);
-  page.einCells['kz'].textContent = parts.kz;
-  page.einCells['ags'].textContent = parts.subCode;
-  page.einCells['str'].textContent = parts.str;
-  page.einCells['hs'].textContent = parts.hs;
-  page.einCells['ini'].textContent = parts.ini;
-  if (parts.jahr !== undefined) page.einCells['jahr'].textContent = parts.jahr;
+  const text = einDisplayText(values, state);
+  const svg = renderEinSvg(page.einCode.ownerDocument, text);
+  // SVG-Pfade (Optik) + unsichtbare Textebene (markier-/kopierbar, Nachtrag 5m)
+  page.einCode.replaceChildren(svg, page.einCodeText);
+  page.einCodeText.textContent = text;
+  fitEinCodeText(page, svg);
+}
+
+/** Passt die unsichtbare EIN-Textebene an das gerenderte SVG an: Font-Größe
+ *  = gerenderte SVG-Breite / viewBox-Breite × UPM, damit die (transparente)
+ *  Schrift deckungsgleich über den Punkten liegt und die Markierung passt.
+ *  Misslingt die Messung (z. B. jsdom: Breite 0), bleibt die CSS-Größe. */
+export function fitEinCodeText(page: BuiltPage, svg?: SVGSVGElement): void {
+  const el = svg ?? page.einCode.querySelector('svg');
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const vb = (el.getAttribute('viewBox') ?? '').trim().split(/\s+/).map(Number);
+  if (rect.width <= 0 || vb.length !== 4 || !(vb[2] > 0)) return;
+  const scale = rect.width / vb[2]; // px pro Font-Einheit
+  page.einCodeText.style.fontSize = `${(scale * EIN_UPM).toFixed(2)}px`;
 }
 
 /** genPdf gating — computed live on every input event. A carbon frame
